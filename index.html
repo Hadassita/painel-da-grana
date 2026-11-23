@@ -181,6 +181,9 @@ textarea{min-height:120px;font-size:13px;font-family:ui-monospace,Menlo,monospac
 .env .perdia{font-size:15px;font-weight:600;color:var(--on-mil);margin-top:6px}
 .env .perdia.neg{color:#FFB3A8}
 .neg{color:var(--bad)}
+.porq-card{background:var(--chip);border-radius:var(--r);padding:16px;display:flex;flex-direction:column;gap:10px}
+.porq-big{font-family:var(--f-display);font-weight:800;font-size:22px;line-height:1.15}
+.split .hint{font-size:12px}
 .toast-act{border:0;background:transparent;color:inherit;font-weight:800;text-decoration:underline;margin-left:10px;padding:2px 4px}
 .freq b{font-weight:700;margin-left:4px}
 .imp-list{display:flex;flex-direction:column;gap:8px}
@@ -346,11 +349,11 @@ function save(){
   catch(e){ memOnly = true; }
 }
 function freshState(){
-  return {config:{diaInicio:5, guardar:0, margem:0}, tetos:{}, fixos:[], pagos:{}, casal:casalPadrao(), faturas:[], cartoes:[], recorrentes:[], lancadas:{}, entradas:[], gastos:[], exemplo:false};
+  return {config:{diaInicio:5, guardar:0, margem:0}, tetos:{}, fixos:[], pagos:{}, casal:casalPadrao(), faturas:[], cartoes:[], porquinho:{movs:[], semanaOk:""}, recorrentes:[], lancadas:{}, entradas:[], gastos:[], exemplo:false};
 }
 // pote do casal: da outra pessoa, só um apelido opcional
 function casalPadrao(){ return {ativo:false, apelido:"", semanal:0, modo:"eu", sobra:"guardar", inicio:"", ciclo:"", guardado:0, descontos:{}, aviso:""}; }
-function normalizar(s){ s.tetos=s.tetos||{}; s.fixos=s.fixos||[]; s.pagos=s.pagos||{}; s.casal=Object.assign(casalPadrao(), s.casal||{}); s.casal.descontos=s.casal.descontos||{}; s.faturas=s.faturas||[]; s.cartoes=s.cartoes||[]; s.recorrentes=s.recorrentes||[]; s.lancadas=s.lancadas||{}; return s; }
+function normalizar(s){ s.tetos=s.tetos||{}; s.fixos=s.fixos||[]; s.pagos=s.pagos||{}; s.casal=Object.assign(casalPadrao(), s.casal||{}); s.casal.descontos=s.casal.descontos||{}; s.faturas=s.faturas||[]; s.cartoes=s.cartoes||[]; s.porquinho=Object.assign({movs:[], semanaOk:""}, s.porquinho||{}); s.recorrentes=s.recorrentes||[]; s.lancadas=s.lancadas||{}; return s; }
 function exampleState(){
   const st = freshState(); st.exemplo = true; st.config.guardar = 300; st.config.margem = 100;
   st.tetos = {"Pai":300};
@@ -391,6 +394,7 @@ let histCycleOffset = 0;
 let formTipo = "gasto";
 let formOrigem = "proprio";
 let formModo = "um";
+let porqForm = "";
 let editId = null, ajEdit = null, prefill = null, fatCartao = "", verPassadas = false, cartaoNovo = false, ocSeq = 0;
 let poteUI = null; // "form" ao ativar, "desligar" ao desativar
 function inicioSemana(){ const t=today(), seg=addDays(t,-dow(t)), c=cycleOf(t,state.config.diaInicio); return seg<c.start?c.start:seg; }
@@ -424,9 +428,59 @@ function calcDia(){
   const dom=addDays(t,6-dow(t)), fimSem=dom<c.end?dom:c.end, diasSem=daysIncl(t,fimSem), pode=porDia*diasSem-gastosHoje;
   const seg=addDays(t,-dow(t)), iniSem=seg>c.start?seg:c.start, gastoSemana=sum(gs.filter(g=>g.data>=iniSem && g.data<=t), g=>g.valor);
   const weeks=weeksOf(c).map(w=>({...w, gasto:sum(gs.filter(g=>g.data>=w.ini && g.data<=w.fim), g=>g.valor), atual:t>=w.ini && t<=w.fim, passada:w.fim<t, previsto:porDia*w.dias}));
-  return {c, t, E, guardar, margem, fixos, faturas, pote, gastosAntes, gastosHoje, resto, dias, porDia, fimSem, diasSem, pode, iniSem, gastoSemana, weeks,
+  return {c, t, E, guardar, margem, fixos, faturas, pote, gastosAntes, gastosHoje, resto, dias, porDia, fimSem, diasSem, pode, iniSem, gastoSemana, weeks, ...ondeEsta(resto-gastosHoje, pode, iniSem),
     proprio:sum(gs.filter(g=>g.origem==="proprio"), g=>g.valor), cartao:sum(gs.filter(g=>g.origem==="cartao"), g=>g.valor)};
 }
+/* ---------- porquinho: só muda o dinheiro de lugar ---------- */
+function saldoPorquinho(){
+  let s=0; [...(state.porquinho.movs||[])].sort((a,b)=>a.data<b.data?-1:a.data>b.data?1:0).forEach(m=>{ if(m.tipo==="ajuste") s=m.valor; else if(m.tipo==="guardar") s+=m.valor; else s-=m.valor; });
+  return r2(s);
+}
+function ondeEsta(total, pode, iniSem){
+  const porq=saldoPorquinho(), maoSug=Math.max(0,pode), alvo=Math.max(0,total-maoSug), dif=r2(porq-alvo);
+  return {total, porq, naMao:total-porq, maoSug, alvo, dif, sugTipo: dif>0?"resgatar":"guardar", sugValor:Math.abs(dif),
+    sugMostrar: total>0 && Math.abs(dif)>=10 && state.porquinho.semanaOk!==iniSem, faltaMao: Math.min(porq, maoSug-(total-porq))};
+}
+function porqSugHTML(k){
+  if(!k.E || !k.sugMostrar) return "";
+  const v=k.sugValor.toFixed(2).replace(".",",");
+  return `<section class="porq-card" aria-label="Sugestão da semana">
+    <div class="label">Sugestão da semana · porquinho</div>
+    <div class="porq-big">Sugestão: ${k.sugTipo} ${brl(k.sugValor)}</div>
+    <p class="small" style="margin:0">Deixar na mão <b>${brl(k.maoSug)}</b> pra gastar até domingo e no porquinho <b>${brl(k.alvo)}</b>, o dinheiro das próximas semanas. Hoje o porquinho tem ${brl(k.porq)}.</p>
+    <form id="porq-sug" data-tipo="${k.sugTipo}" class="section" novalidate>
+      <div class="money"><span>R$</span><input id="ps-valor" type="text" inputmode="decimal" value="${v}" aria-label="Valor"></div>
+      <div id="ps-err" class="err" hidden></div>
+      <div class="row"><button class="btn" type="submit">Fiz isso</button><button class="btn ghost" type="button" data-act="porq-nao">Agora não</button></div>
+    </form>
+    <span class="hint">É só uma sugestão. Se escolher "Agora não", ela só volta na semana que vem.</span>
+  </section>`;
+}
+function porqHTML(k){
+  if(!k.E) return "";
+  const sinal=v=>v<-0.005?"−"+brl(-v):brl(v);
+  return `<section class="section"><div class="sec-head"><h2>Onde está o dinheiro</h2><span class="small muted num">total ${sinal(k.total)}</span></div>
+    <div class="split num"><div><span class="label">Na mão</span><b class="${k.naMao<-0.005?"neg":""}">${sinal(k.naMao)}</b><span class="hint">conta e dinheiro vivo</span></div><div><span class="label">No porquinho</span><b>${brl(k.porq)}</b><span class="hint">guardado pras próximas semanas</span></div></div>
+    ${porqForm ? `<form id="porq-mov" data-tipo="${porqForm}" class="card section" novalidate><label for="pm-valor"><b>${porqForm==="guardar"?"Quanto você guardou no porquinho?":"Quanto você resgatou do porquinho?"}</b></label>
+      <div class="money"><span>R$</span><input id="pm-valor" type="text" inputmode="decimal" placeholder="0,00" autocomplete="off"></div><div id="pm-err" class="err" hidden></div>
+      <div class="row"><button class="btn" type="submit">Salvar</button><button class="btn ghost" type="button" data-act="porq-cancel">Cancelar</button></div></form>`
+    : `<div class="row"><button type="button" class="btn ghost sm" data-act="porq-g">Guardei no porquinho</button><button type="button" class="btn ghost sm" data-act="porq-r">Resgatei do porquinho</button></div>`}
+    <p class="hint" style="margin:0">Guardar e resgatar não são gastos nem entradas: só mudam o dinheiro de lugar.</p></section>`;
+}
+function porqHistHTML(c){
+  const nome={guardar:"Guardei no porquinho", resgatar:"Resgatei do porquinho", ajuste:"Corrigi o saldo do porquinho"};
+  const l=(state.porquinho.movs||[]).filter(m=>m.data>=c.start && m.data<=c.end).sort((a,b)=>a.data<b.data?1:-1);
+  if(!l.length) return "";
+  return `<section class="section"><div class="sec-head"><h2>Porquinho</h2><span class="small muted">idas e vindas, fora dos gastos</span></div>
+    ${l.map(m=>`<div class="item"><i class="dot fatura"></i><div class="t"><div>${nome[m.tipo]}</div><small>${longDay(m.data)}</small></div><span class="val num">${m.tipo==="ajuste"?"= ":m.tipo==="guardar"?"+":"−"}${brl(m.valor)}</span><button type="button" class="del" data-porq-del="${m.id}">Apagar</button></div>`).join("")}</section>`;
+}
+function porqAjustesHTML(){
+  return `<form class="card section" id="porq-aj" novalidate><h2>Porquinho</h2>
+    <div class="field"><label for="pa-valor">Quanto tenho no porquinho agora</label><div class="money"><span>R$</span><input id="pa-valor" type="text" inputmode="decimal" value="${saldoPorquinho().toFixed(2).replace(".",",")}"></div>
+    <span class="hint">Use pra corrigir quando o valor do app estiver diferente do banco. Não conta como gasto nem entrada.</span></div>
+    <div><button class="btn ghost" type="submit">Salvar saldo</button></div></form>`;
+}
+function movPorq(tipo, valor){ state.porquinho.movs.push({id:uid(), data:today(), tipo, valor:r2(valor)}); }
 /* ---------- pote do casal ---------- */
 const casalAtivo = () => !!(state.casal && state.casal.ativo);
 const amor = () => (state.casal && state.casal.apelido) || "seu amor";
@@ -601,6 +655,7 @@ function renderSemana(){
       <div class="bar ${neg?"over":""}"><i style="width:${pct.toFixed(1)}%"></i></div>
       <div class="rows num"><span>Gastei hoje <b>${brl(k.gastosHoje)}</b></span><span>Já gastei na semana <b>${brl(k.gastoSemana)}</b></span></div>
       <div class="sub small">Recalculado todo dia: o que entra e o que passa se divide pelos dias que faltam.</div>
+      ${!k.sugMostrar && k.faltaMao>=1 ? `<div class="sub small">Talvez precise resgatar ${brl(k.faltaMao)} do porquinho até ${ate}.</div>` : ""}
       ${!neg && k.pode>0.005 ? `<div><div class="label" style="margin-bottom:6px">Sugestão por dia${pat.enough?", pelo seu jeito de gastar":""}</div><div class="guide num">${guide.map((g,i)=>`<span class="${i===0?"today":""}">${i===0?"Hoje":DIAS[dow(g.d)]}<b>${brl(g.v)}</b></span>`).join("")}</div></div>` : ""}
     </section>`;
   }
@@ -608,7 +663,7 @@ function renderSemana(){
   if(r.entradas.length){
     html += `<div class="row quick"><button type="button" class="btn" data-act="novo-gasto">+ Registrar gasto</button><button type="button" class="btn ghost" data-act="total-semana">Lançar o total da semana</button></div>` + frequentesHTML();
   }
-  html += faturasHTML(r, true) + potCardHTML();
+  html += porqSugHTML(k) + porqHTML(k) + faturasHTML(r, true) + potCardHTML();
   if(k.E>0){
     const sinal = v => v<-0.005 ? "−"+brl(-v) : brl(v);
     const tl=[[`Sobrava no início de hoje, para ${k.dias} ${k.dias===1?"dia":"dias"}`, k.resto],["Guardar",k.guardar],["Reserva",k.margem],["Gastos fixos",k.fixos]];
@@ -990,6 +1045,7 @@ function renderHistorico(){
   const anyOlder = state.gastos.concat(state.entradas).some(x=>x.data<c.start);
   const byDay = {}; items.forEach(x=>{ (byDay[x.data]=byDay[x.data]||[]).push(x); });
   let html = header("Histórico") + `<div class="nav-c"><button type="button" data-act="hist-prev" aria-label="Ciclo anterior" ${anyOlder?"":"disabled"}>‹</button><strong class="num">${ddmm(c.start)} a ${ddmm(c.end)}</strong><button type="button" data-act="hist-next" aria-label="Próximo ciclo" ${histCycleOffset>0?"":"disabled"}>›</button></div>`;
+  html += porqHistHTML(c);
   if(!items.length) return html + `<div class="empty">Nada registrado neste ciclo.</div>`;
   html += `<div class="row small muted"><span class="row" style="gap:6px"><i class="dot proprio"></i>Meu dinheiro</span><span class="row" style="gap:6px"><i class="dot cartao"></i>Meu cartão</span><span class="row" style="gap:6px"><i class="dot terceiros"></i>De outra pessoa</span>${items.some(x=>x.tipo==="fatura")?`<span class="row" style="gap:6px"><i class="dot fatura"></i>Fatura</span>`:""}${items.some(x=>x.origem==="pote")?`<span class="row" style="gap:6px"><i class="dot pote"></i>Pote do casal</span>`:""}<span class="row" style="gap:6px"><i class="dot entrada"></i>Entrada</span></div>`;
   html += `<p class="hint" style="margin:0">Toque em Editar para mudar valor, nome, data ou de onde saiu.</p>` + Object.keys(byDay).map(d=>`<div class="day"><h3>${longDay(d)}</h3>${byDay[d].map(x=>{
@@ -1036,6 +1092,7 @@ function renderAjustes(){
       <button class="btn ghost" type="submit">Adicionar</button>
     </form>
   </div>
+  ${porqAjustesHTML()}
   ${cartoesAjustesHTML()}
   ${poteAjustesHTML()}
   <div class="card section">
@@ -1197,7 +1254,7 @@ function render(){
   if(tab==="registrar" && prefill){ const d=document.getElementById("f-desc"), o=document.getElementById("f-dono"), v=document.getElementById("f-valor"); if(d) d.value=prefill.desc; if(o) o.value=prefill.dono||""; prefill=null; if(v) v.focus(); }
   document.querySelectorAll(".tabs button").forEach(b=> b.setAttribute("aria-current", b.dataset.tab===tab ? "page" : "false"));
 }
-function go(t){ tab=t; poteUI=null; editId=null; ajEdit=null; cartaoNovo=false; render(); window.scrollTo(0,0); }
+function go(t){ tab=t; poteUI=null; editId=null; ajEdit=null; cartaoNovo=false; porqForm=""; render(); window.scrollTo(0,0); }
 function toast(msg, acao, fn){
   let el=document.querySelector(".toast"); if(!el){ el=document.createElement("div"); el.className="toast"; el.setAttribute("role","status"); document.body.appendChild(el); }
   el.textContent=msg;
@@ -1246,6 +1303,10 @@ app.addEventListener("click",e=>{
   }
   if(b.dataset.fatcartao){ const v=document.getElementById("ft-valor"), keep=v?v.value:""; fatCartao=b.dataset.fatcartao; render(); const v2=document.getElementById("ft-valor"); if(v2) v2.value=keep; return; }
   if(b.dataset.temcartao){ b.parentElement.querySelectorAll("button").forEach(x=>x.setAttribute("aria-pressed", String(x===b))); document.getElementById("o-cartoes").hidden = b.dataset.temcartao!=="sim"; return; }
+  if(b.dataset.porqDel){
+    if(!b.classList.contains("confirm")){ b.classList.add("confirm"); b.textContent="Confirmar"; return; }
+    state.porquinho.movs=state.porquinho.movs.filter(m=>m.id!==b.dataset.porqDel); save(); render(); toast("Removido do porquinho"); return;
+  }
   if(b.dataset.cartDel){ state.cartoes=state.cartoes.filter(c=>c.id!==b.dataset.cartDel); save(); render(); toast("Cartão removido"); return; }
   if(b.dataset.edit){ editId=b.dataset.edit; render(); const el=document.getElementById("ed"); if(el) el.scrollIntoView({block:"nearest"}); return; }
   if(b.dataset.ajEdit){ ajEdit=b.dataset.ajEdit; render(); const el=document.getElementById("aj-ed"); if(el){ el.scrollIntoView({block:"nearest"}); const i=document.getElementById("aj-valor"); if(i) i.focus(); } return; }
@@ -1266,6 +1327,9 @@ app.addEventListener("click",e=>{
   else if(a==="o-del-fixo"){ b.closest(".fx").remove(); updatePreview(); }
   else if(a==="ir-instalar"){ go("ajustes"); const el=document.getElementById("instalar"); if(el) el.scrollIntoView(); }
   else if(a==="instalar" && deferredPrompt){ deferredPrompt.prompt(); deferredPrompt.userChoice.then(()=>{ deferredPrompt=null; render(); }); }
+  else if(a==="porq-g" || a==="porq-r"){ porqForm = a==="porq-g"?"guardar":"resgatar"; render(); const i=document.getElementById("pm-valor"); if(i) i.focus(); }
+  else if(a==="porq-cancel"){ porqForm=""; render(); }
+  else if(a==="porq-nao"){ state.porquinho.semanaOk=calcDia().iniSem; save(); render(); toast("Tudo bem. A sugestão volta na semana que vem."); }
   else if(a==="ver-passadas"){ verPassadas=!verPassadas; render(); }
   else if(a==="cart-novo"){ cartaoNovo=true; render(); const i=document.getElementById("ca-nome"); if(i) i.focus(); }
   else if(a==="cart-cancel"){ cartaoNovo=false; render(); }
@@ -1400,6 +1464,20 @@ app.addEventListener("submit",e=>{
       if(tp==="entrada" && recCk && recCk.checked){ const rc=state.recorrentes.find(z=>z.id===x.rec); if(rc){ rc.valor=valor; if(nome) rc.desc=nome; } }
     }
     editId=null; save(); render(); toast("Registro atualizado");
+  }
+  else if(f.id==="porq-mov" || f.id==="porq-sug"){
+    const sug=f.id==="porq-sug", tipo=f.dataset.tipo, el=document.getElementById(sug?"ps-valor":"pm-valor"), err=document.getElementById(sug?"ps-err":"pm-err"), v=parseMoney(el.value);
+    const erro=m=>{ err.textContent=m; err.hidden=false; };
+    if(!(v>0)) return erro("Digite um valor maior que zero.");
+    if(tipo==="resgatar" && v>saldoPorquinho()+0.005) return erro(`No porquinho só tem ${brl(saldoPorquinho())}.`);
+    leaveExample(); movPorq(tipo, v); if(sug) state.porquinho.semanaOk=calcDia().iniSem;
+    porqForm=""; save(); render(); toast(tipo==="guardar"?`Guardado: ${brl(v)} no porquinho`:`Resgatado: ${brl(v)} do porquinho`);
+  }
+  else if(f.id==="porq-aj"){
+    const v=parseMoney(document.getElementById("pa-valor").value);
+    if(!(v>=0)){ toast("Digite um valor, por exemplo 110,00"); return; }
+    if(Math.abs(v-saldoPorquinho())>0.005){ leaveExample(); movPorq("ajuste", v); save(); }
+    render(); toast("Saldo do porquinho salvo");
   }
   else if(f.id==="cart-ed" || f.id==="cart-add"){
     const novo=f.id==="cart-add", c=lerCartao(novo?"ca":"ce");
