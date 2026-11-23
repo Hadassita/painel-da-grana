@@ -182,6 +182,9 @@ textarea{min-height:120px;font-size:13px;font-family:ui-monospace,Menlo,monospac
 .env .perdia.neg{color:#FFB3A8}
 .neg{color:var(--bad)}
 .porq-card{background:var(--chip);border-radius:var(--r);padding:16px;display:flex;flex-direction:column;gap:10px}
+.porq-card .split > div{background:var(--surface)}
+.porq-card .btn.ghost{background:var(--surface)}
+.sug{background:var(--surface);border-radius:12px;padding:14px}
 .porq-big{font-family:var(--f-display);font-weight:800;font-size:22px;line-height:1.15}
 .split .hint{font-size:12px}
 .toast-act{border:0;background:transparent;color:inherit;font-weight:800;text-decoration:underline;margin-left:10px;padding:2px 4px}
@@ -439,7 +442,7 @@ function saldoPorquinho(){
 function ondeEsta(total, pode, iniSem){
   const porq=saldoPorquinho(), maoSug=Math.max(0,pode), alvo=Math.max(0,total-maoSug), dif=r2(porq-alvo);
   return {total, porq, naMao:total-porq, maoSug, alvo, dif, sugTipo: dif>0?"resgatar":"guardar", sugValor:Math.abs(dif),
-    sugMostrar: total>0 && Math.abs(dif)>=10 && state.porquinho.semanaOk!==iniSem, faltaMao: Math.min(porq, maoSug-(total-porq))};
+    sugMostrar: total>0 && Math.abs(dif)>=10 && !(state.porquinho.dispensa && state.porquinho.dispensa.semana===iniSem && Math.abs(dif-state.porquinho.dispensa.dif)<10), faltaMao: Math.min(porq, maoSug-(total-porq))};
 }
 function porqSugHTML(k){
   if(!k.E || !k.sugMostrar) return "";
@@ -459,13 +462,22 @@ function porqSugHTML(k){
 function porqHTML(k){
   if(!k.E) return "";
   const sinal=v=>v<-0.005?"−"+brl(-v):brl(v);
-  return `<section class="section"><div class="sec-head"><h2>Onde está o dinheiro</h2><span class="small muted num">total ${sinal(k.total)}</span></div>
-    <div class="split num"><div><span class="label">Na mão</span><b class="${k.naMao<-0.005?"neg":""}">${sinal(k.naMao)}</b><span class="hint">conta e dinheiro vivo</span></div><div><span class="label">No porquinho</span><b>${brl(k.porq)}</b><span class="hint">guardado pras próximas semanas</span></div></div>
-    ${porqForm ? `<form id="porq-mov" data-tipo="${porqForm}" class="card section" novalidate><label for="pm-valor"><b>${porqForm==="guardar"?"Quanto você guardou no porquinho?":"Quanto você resgatou do porquinho?"}</b></label>
+  return `<section class="porq-card" aria-label="Na mão e no porquinho">
+    <div class="sec-head"><h2>Na mão e no porquinho</h2><span class="small muted num">total ${sinal(k.total)}</span></div>
+    <div class="split num"><div><span class="label">Na mão</span><b class="${k.naMao<-0.005?"neg":""}">${sinal(k.naMao)}</b><span class="hint">conta e dinheiro vivo</span></div><div><span class="label">No porquinho</span><b>${brl(k.porq)}</b><span class="hint">pras próximas semanas</span></div></div>
+    ${k.sugMostrar ? `<div class="sug section"><div class="porq-big">Sugestão agora: ${k.sugTipo} ${brl(k.sugValor)}</div>
+      <p class="small" style="margin:0">Assim ficam ${brl(k.maoSug)} na mão pra gastar até domingo e ${brl(k.alvo)} no porquinho pras próximas semanas.</p>
+      <form id="porq-sug" data-tipo="${k.sugTipo}" class="section" novalidate>
+        <div class="money"><span>R$</span><input id="ps-valor" type="text" inputmode="decimal" value="${k.sugValor.toFixed(2).replace(".",",")}" aria-label="Valor"></div>
+        <div id="ps-err" class="err" hidden></div>
+        <div class="row"><button class="btn" type="submit">Fiz isso</button><button class="btn ghost" type="button" data-act="porq-nao">Agora não</button></div>
+      </form><span class="hint">É só uma sugestão. Ela muda sozinha quando entra dinheiro ou quando você gasta.</span></div>`
+    : k.total>0 ? `<p class="small" style="margin:0"><b>Tudo certo:</b> o que está no porquinho bate com a sugestão do app.</p>` : ""}
+    ${porqForm ? `<form id="porq-mov" data-tipo="${porqForm}" class="section" novalidate><label for="pm-valor"><b>${porqForm==="guardar"?"Quanto você guardou no porquinho?":"Quanto você resgatou do porquinho?"}</b></label>
       <div class="money"><span>R$</span><input id="pm-valor" type="text" inputmode="decimal" placeholder="0,00" autocomplete="off"></div><div id="pm-err" class="err" hidden></div>
       <div class="row"><button class="btn" type="submit">Salvar</button><button class="btn ghost" type="button" data-act="porq-cancel">Cancelar</button></div></form>`
     : `<div class="row"><button type="button" class="btn ghost sm" data-act="porq-g">Guardei no porquinho</button><button type="button" class="btn ghost sm" data-act="porq-r">Resgatei do porquinho</button></div>`}
-    <p class="hint" style="margin:0">Guardar e resgatar não são gastos nem entradas: só mudam o dinheiro de lugar.</p></section>`;
+  </section>`;
 }
 function porqHistHTML(c){
   const nome={guardar:"Guardei no porquinho", resgatar:"Resgatei do porquinho", ajuste:"Corrigi o saldo do porquinho"};
@@ -660,10 +672,11 @@ function renderSemana(){
     </section>`;
   }
 
+  html += porqHTML(k);
   if(r.entradas.length){
     html += `<div class="row quick"><button type="button" class="btn" data-act="novo-gasto">+ Registrar gasto</button><button type="button" class="btn ghost" data-act="total-semana">Lançar o total da semana</button></div>` + frequentesHTML();
   }
-  html += porqSugHTML(k) + porqHTML(k) + faturasHTML(r, true) + potCardHTML();
+  html += faturasHTML(r, true) + potCardHTML();
   if(k.E>0){
     const sinal = v => v<-0.005 ? "−"+brl(-v) : brl(v);
     const tl=[[`Sobrava no início de hoje, para ${k.dias} ${k.dias===1?"dia":"dias"}`, k.resto],["Guardar",k.guardar],["Reserva",k.margem],["Gastos fixos",k.fixos]];
@@ -723,7 +736,7 @@ function lancarRecorrentes(){
     state.entradas.push({id:uid(), data:d, valor:rc.valor, desc:rc.desc, rec:rc.id});
     state.lancadas[key]=1; novos.push(`${rc.desc} ${brl(rc.valor)}`);
   });
-  if(novos.length) state.avisoRec=novos.join(", ");
+  if(novos.length){ state.avisoRec=novos.join(", "); state.porquinho.dispensa=null; }
   return novos.length>0;
 }
 function avisoRec(){
@@ -1329,7 +1342,7 @@ app.addEventListener("click",e=>{
   else if(a==="instalar" && deferredPrompt){ deferredPrompt.prompt(); deferredPrompt.userChoice.then(()=>{ deferredPrompt=null; render(); }); }
   else if(a==="porq-g" || a==="porq-r"){ porqForm = a==="porq-g"?"guardar":"resgatar"; render(); const i=document.getElementById("pm-valor"); if(i) i.focus(); }
   else if(a==="porq-cancel"){ porqForm=""; render(); }
-  else if(a==="porq-nao"){ state.porquinho.semanaOk=calcDia().iniSem; save(); render(); toast("Tudo bem. A sugestão volta na semana que vem."); }
+  else if(a==="porq-nao"){ const k=calcDia(); state.porquinho.dispensa={semana:k.iniSem, dif:k.dif}; save(); render(); toast("Tudo bem. A sugestão volta se o dinheiro mudar ou na semana que vem."); }
   else if(a==="ver-passadas"){ verPassadas=!verPassadas; render(); }
   else if(a==="cart-novo"){ cartaoNovo=true; render(); const i=document.getElementById("ca-nome"); if(i) i.focus(); }
   else if(a==="cart-cancel"){ cartaoNovo=false; render(); }
@@ -1409,12 +1422,14 @@ app.addEventListener("submit",e=>{
       if(rep && rep.dataset.val==="ciclo"){ const rc={id:uid(), desc:desc||"Entrada", valor, dia:Math.min(28,Number(data.slice(8,10)))}; state.recorrentes.push(rc); state.lancadas[rc.id+"|"+cycleOf(data,state.config.diaInicio).start]=1; e.rec=rc.id; }
       state.entradas.push(e); }
     save();
+    if(formTipo==="entrada") state.porquinho.dispensa=null;
     let msg = formTipo==="gasto" ? `Gasto de ${brl(valor)} registrado` : `Entrada de ${brl(valor)} registrada`;
     if(antes){ const dep=estadoPote(); if(dep){
       if(dep.saldo<-0.005) msg+=`. O pote passou ${brl(-dep.saldo)}`;
       else if(dep.base>0 && dep.saldo<=dep.base*0.2 && antes.saldo>antes.base*0.2) msg+=`. Atenção: resta só ${brl(dep.saldo)} no pote`;
     } }
-    formTipo="gasto"; formModo="um"; go("semana"); toast(msg);
+    const kk=calcDia(); if(formTipo==="entrada" && kk.sugMostrar) msg+=`. Sugestão: ${kk.sugTipo} ${brl(kk.sugValor)} no porquinho`;
+    formTipo="gasto"; formModo="um"; go("semana"); toast(msg, kk.sugMostrar&&msg.includes("Sugestão")?"Ok":"", ()=>{});
   }
   else if(f.id==="ob"){
     const err=document.getElementById("o-err");
