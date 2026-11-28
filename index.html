@@ -187,6 +187,21 @@ textarea{min-height:120px;font-size:13px;font-family:ui-monospace,Menlo,monospac
 .sug{background:var(--surface);border-radius:12px;padding:14px}
 .porq-big{font-family:var(--f-display);font-weight:800;font-size:22px;line-height:1.15}
 .split .hint{font-size:12px}
+.pf-box{background:var(--surface);border-radius:12px;padding:14px;display:flex;flex-direction:column;gap:10px}
+.fat-item{display:flex;flex-direction:column;gap:6px;padding:12px;border-bottom:1px solid var(--line)}
+.fat-item:last-child{border-bottom:0}
+.fat-l1{display:flex;justify-content:space-between;gap:10px;align-items:baseline}
+.fat-item small{font-size:12px}
+.fat-item small.st-bad{color:var(--bad);font-weight:600} .fat-item small.st-warn{color:var(--warn);font-weight:600} .fat-item small.st-open{color:var(--ink);font-weight:600}
+.pf-bar{height:8px;border-radius:99px;background:var(--chip);overflow:hidden}
+.pf-bar i{display:block;height:100%;background:var(--warn);border-radius:99px}
+.cal{display:flex;flex-direction:column;gap:8px}
+.cal-row{display:grid;grid-template-columns:78px 1fr auto 38px;gap:8px;align-items:center;font-size:13.5px}
+.cal-m{display:inline-block}.cal-m::first-letter{text-transform:uppercase}
+.cal-bar{height:10px;border-radius:99px;background:var(--chip);overflow:hidden}
+.cal-bar i{display:block;height:100%;background:var(--mil);border-radius:99px}
+.cal-bar i.bad{background:var(--bad)}
+.cal-row small{text-align:right}
 .toast-act{border:0;background:transparent;color:inherit;font-weight:800;text-decoration:underline;margin-left:10px;padding:2px 4px}
 .freq b{font-weight:700;margin-left:4px}
 .imp-list{display:flex;flex-direction:column;gap:8px}
@@ -352,11 +367,11 @@ function save(){
   catch(e){ memOnly = true; }
 }
 function freshState(){
-  return {config:{diaInicio:5, guardar:0, margem:0}, tetos:{}, fixos:[], pagos:{}, casal:casalPadrao(), faturas:[], cartoes:[], porquinho:{movs:[], semanaOk:""}, recorrentes:[], lancadas:{}, entradas:[], gastos:[], exemplo:false};
+  return {config:{diaInicio:5, guardar:0, margem:0}, tetos:{}, fixos:[], pagos:{}, casal:casalPadrao(), faturas:[], cartoes:[], porquinho:{movs:[], semanaOk:""}, poteFat:{movs:[], inicio:"", pulada:""}, recorrentes:[], lancadas:{}, entradas:[], gastos:[], exemplo:false};
 }
 // pote do casal: da outra pessoa, só um apelido opcional
 function casalPadrao(){ return {ativo:false, apelido:"", semanal:0, modo:"eu", sobra:"guardar", inicio:"", ciclo:"", guardado:0, descontos:{}, aviso:""}; }
-function normalizar(s){ s.tetos=s.tetos||{}; s.fixos=s.fixos||[]; s.pagos=s.pagos||{}; s.casal=Object.assign(casalPadrao(), s.casal||{}); s.casal.descontos=s.casal.descontos||{}; s.faturas=s.faturas||[]; s.cartoes=s.cartoes||[]; s.porquinho=Object.assign({movs:[], semanaOk:""}, s.porquinho||{}); s.recorrentes=s.recorrentes||[]; s.lancadas=s.lancadas||{}; return s; }
+function normalizar(s){ s.tetos=s.tetos||{}; s.fixos=s.fixos||[]; s.pagos=s.pagos||{}; s.casal=Object.assign(casalPadrao(), s.casal||{}); s.casal.descontos=s.casal.descontos||{}; s.faturas=s.faturas||[]; s.cartoes=s.cartoes||[]; s.porquinho=Object.assign({movs:[], semanaOk:""}, s.porquinho||{}); s.recorrentes=s.recorrentes||[]; s.lancadas=s.lancadas||{}; s.poteFat=Object.assign({movs:[], inicio:"", pulada:""}, s.poteFat||{}); if(!s.poteFat.inicio) s.poteFat.inicio=today(); return s; }
 function exampleState(){
   const st = freshState(); st.exemplo = true; st.config.guardar = 300; st.config.margem = 100;
   st.tetos = {"Pai":300};
@@ -397,7 +412,7 @@ let histCycleOffset = 0;
 let formTipo = "gasto";
 let formOrigem = "proprio";
 let formModo = "um";
-let porqForm = "";
+let porqForm = "", pfForm = "";
 let editId = null, ajEdit = null, prefill = null, fatCartao = "", verPassadas = false, cartaoNovo = false, ocSeq = 0;
 let poteUI = null; // "form" ao ativar, "desligar" ao desativar
 function inicioSemana(){ const t=today(), seg=addDays(t,-dow(t)), c=cycleOf(t,state.config.diaInicio); return seg<c.start?c.start:seg; }
@@ -409,7 +424,7 @@ window.addEventListener("beforeinstallprompt",e=>{ e.preventDefault(); deferredP
 window.addEventListener("appinstalled",()=>{ deferredPrompt=null; render(); });
 
 /* ---------- cálculos ---------- */
-const contaNoEnvelope = g => g.origem==="proprio" || g.origem==="cartao";
+const contaNoEnvelope = g => (g.origem==="proprio" || g.origem==="cartao") && !g.naFatura;
 // um total de vários dias é dividido igualmente entre os dias do período
 function pecas(g){
   if(!g.ini || g.ini>=g.data) return [g];
@@ -422,16 +437,17 @@ const gastosDia = () => state.gastos.flatMap(pecas);
 /* ---------- dinheiro do dia: o que sobra no ciclo dividido pelos dias que faltam ---------- */
 function calcDia(){
   const cfg=state.config, t=today(), c=cycleOf(t,cfg.diaInicio);
-  const E=sum(state.entradas.filter(e=>e.data>=c.start && e.data<=t), e=>e.valor);
-  const fixos=sum(state.fixos||[], f=>f.valor), faturas=sum((state.faturas||[]).filter(f=>f.venc>=c.start && f.venc<=c.end), f=>f.valor);
+  const E=sum(state.entradas.filter(e=>!e.reemb && e.data>=c.start && e.data<=t), e=>e.valor);
+  const fixos=sum(state.fixos||[], f=>f.valor), pf=poteFatDia(c,t), faturas=pf.cobertas;
   const pote=sum(deducoesPote(c), d=>d.valor), guardar=cfg.guardar||0, margem=cfg.margem||0;
   const gs=gastosDia().filter(g=>contaNoEnvelope(g) && g.data>=c.start && g.data<=c.end);
   const gastosAntes=sum(gs.filter(g=>g.data<t), g=>g.valor), gastosHoje=sum(gs.filter(g=>g.data===t), g=>g.valor);
-  const resto=E-guardar-fixos-faturas-margem-pote-gastosAntes, dias=daysIncl(t,c.end), porDia=resto/dias;
-  const dom=addDays(t,6-dow(t)), fimSem=dom<c.end?dom:c.end, diasSem=daysIncl(t,fimSem), pode=porDia*diasSem-gastosHoje;
+  const resto=E-guardar-fixos-faturas-pf.plano-pf.sepAntes-margem-pote-gastosAntes, dias=daysIncl(t,c.end), porDia=resto/dias;
+  const dom=addDays(t,6-dow(t)), fimSem=dom<c.end?dom:c.end, diasSem=daysIncl(t,fimSem), reservaHoje=pf.plano*diasSem/dias;
   const seg=addDays(t,-dow(t)), iniSem=seg>c.start?seg:c.start, gastoSemana=sum(gs.filter(g=>g.data>=iniSem && g.data<=t), g=>g.valor);
+  const pulada=state.poteFat.pulada===iniSem, pode=porDia*diasSem-gastosHoje+(pulada?reservaHoje:0), sug=metaFaturas(c,iniSem,fimSem,t);
   const weeks=weeksOf(c).map(w=>({...w, gasto:sum(gs.filter(g=>g.data>=w.ini && g.data<=w.fim), g=>g.valor), atual:t>=w.ini && t<=w.fim, passada:w.fim<t, previsto:porDia*w.dias}));
-  return {c, t, E, guardar, margem, fixos, faturas, pote, gastosAntes, gastosHoje, resto, dias, porDia, fimSem, diasSem, pode, iniSem, gastoSemana, weeks, ...ondeEsta(resto-gastosHoje, pode, iniSem),
+  return {c, t, E, guardar, margem, fixos, faturas, pote, gastosAntes, gastosHoje, resto, dias, porDia, fimSem, diasSem, pode, iniSem, gastoSemana, weeks, pf, pulada, reservaHoje, ...sug, ...ondeEsta(resto-gastosHoje+(pulada?reservaHoje:0), pode, iniSem),
     proprio:sum(gs.filter(g=>g.origem==="proprio"), g=>g.valor), cartao:sum(gs.filter(g=>g.origem==="cartao"), g=>g.valor)};
 }
 /* ---------- porquinho: só muda o dinheiro de lugar ---------- */
@@ -493,6 +509,101 @@ function porqAjustesHTML(){
     <div><button class="btn ghost" type="submit">Salvar saldo</button></div></form>`;
 }
 function movPorq(tipo, valor){ state.porquinho.movs.push({id:uid(), data:today(), tipo, valor:r2(valor)}); }
+/* ---------- pote das faturas: juntar aos poucos ---------- */
+const sv = m => m.tipo==="separar" ? m.valor : -m.valor;
+// janela de juntar = o ciclo anterior ao ciclo em que a fatura vence
+function janelaFatura(f){ const dia=state.config.diaInicio, due=cycleOf(f.venc,dia); return {due, win:cycleOf(addDays(due.start,-1),dia)}; }
+const temPlano = f => janelaFatura(f).win.start >= state.poteFat.inicio;
+// quanto do pote é de cada fatura aberta (corte: separações antes de "ate"; pagamentos sempre contam)
+function alocar(ate){
+  const ms=(state.poteFat.movs||[]).filter(m=>m.tipo==="pagar" || m.reemb || !ate || m.data<ate);
+  const saldo=sum(ms, sv), abertas=(state.faturas||[]).filter(f=>!f.pago).sort((a,b)=>a.venc<b.venc?-1:1), jt={}; let usado=0;
+  abertas.forEach(f=>{ const v=Math.min(f.valor, sum(ms.filter(m=>m.tipo==="separar" && m.fatura===f.id), m=>m.valor)); jt[f.id]=v; usado+=v; });
+  let pool=Math.max(0, saldo-usado);
+  abertas.forEach(f=>{ if(!temPlano(f)) return; const add=Math.min(pool, Math.max(0,f.valor-jt[f.id])); jt[f.id]+=add; pool-=add; });
+  return {saldo, jt, sobra:pool};
+}
+const saldoPoteFat = () => r2(sum(state.poteFat.movs||[], sv));
+function poteFatDia(c, t){
+  const al=alocar(t), fats=state.faturas||[];
+  const cobertas=sum(fats.filter(f=>f.venc>=c.start && f.venc<=c.end), f=> f.pago ? (f.doCiclo!=null?f.doCiclo:f.valor) : Math.max(0, f.valor-(al.jt[f.id]||0)));
+  const doPlano=fats.filter(f=>!f.pago && temPlano(f) && janelaFatura(f).win.start===c.start);
+  const plano=sum(doPlano, f=>Math.max(0, f.valor-(al.jt[f.id]||0)));
+  const ms=(state.poteFat.movs||[]).filter(m=>m.tipo!=="pagar" && !m.reemb && m.data>=c.start && m.data<=c.end);
+  return {cobertas, plano, doPlano, sepAntes:sum(ms.filter(m=>m.data<t), sv), ms};
+}
+function metaFaturas(c, iniSem, fimSem, t){
+  const al=alocar(iniSem), fats=(state.faturas||[]).filter(f=>!f.pago && temPlano(f) && janelaFatura(f).win.start===c.start);
+  const fr=daysIncl(iniSem,fimSem)/daysIncl(iniSem,c.end), lista=fats.map(f=>({f, parte:Math.max(0,f.valor-(al.jt[f.id]||0))*fr})).filter(x=>x.parte>0.005);
+  const meta=sum(lista, x=>x.parte), sepSemana=sum((state.poteFat.movs||[]).filter(m=>m.tipo!=="pagar" && !m.reemb && m.data>=iniSem && m.data<=t), sv);
+  return {metaFat:meta, metaLista:lista, sepSemana, separarAgora:Math.max(0, meta-sepSemana)};
+}
+function pagarFatura(f){
+  const v=r2(alocar().jt[f.id]||0);
+  if(v>0) state.poteFat.movs.push({id:uid(), data:today(), tipo:"pagar", valor:v, fatura:f.id});
+  f.pago=true; f.pagoEm=today(); f.doCiclo=r2(f.valor-v); return v;
+}
+function desfazerPagamento(f){ state.poteFat.movs=state.poteFat.movs.filter(m=>!(m.tipo==="pagar" && m.fatura===f.id)); f.pago=false; delete f.pagoEm; delete f.doCiclo; }
+// compra no crédito: entra nas faturas do cartão, parcela por parcela
+function ymDaCompra(card, data){ let ym=ymSoma(ymDe(data),-1); for(let i=0;i<4;i++){ if(fechDe(card,ym)>data) return ym; ym=ymSoma(ym,1); } return ym; }
+function parcelasCompra(card, data, valor, n){ const ym0=ymDaCompra(card,data), p=r2(valor/n); return Array.from({length:n},(_,i)=>({ym:ymSoma(ym0,i), v: i===n-1 ? r2(valor-p*(n-1)) : p})); }
+function aplicarCompra(g, sinal){
+  const card=(state.cartoes||[]).find(c=>c.id===g.cartaoId); if(!card) return;
+  parcelasCompra(card, g.data, g.valor, g.parcelas||1).forEach(({ym,v})=>{
+    const f=state.faturas.find(x=>x.cartao===card.id && ymDe(x.venc)===ym);
+    if(sinal>0){ if(f) f.valor=r2(f.valor+v); else state.faturas.push({id:uid(), desc:card.nome, cartao:card.id, valor:v, venc:vencDe(card,ym), criado:today(), pago:false}); }
+    else if(f){ f.valor=r2(f.valor-v); if(f.valor<=0.005 && !f.pago) state.faturas=state.faturas.filter(x=>x!==f); }
+  });
+}
+function compraCartaoHTML(){
+  const cs=state.cartoes||[];
+  return `<div class="field"><label for="f-cc">Qual cartão?</label><select id="f-cc">${cs.map(c=>`<option value="${c.id}">${esc(c.nome)}</option>`).join("")}<option value="">Não dizer (sai do dinheiro da semana)</option></select></div>
+    <div class="field"><label for="f-parc">Em quantas vezes?</label><select id="f-parc">${Array.from({length:12},(_,i)=>i+1).map(n=>`<option value="${n}">${n===1?"1x (à vista)":n+"x"}</option>`).join("")}</select><span class="hint" id="f-parc-prev"></span></div>`;
+}
+function updParcPrev(){
+  const el=document.getElementById("f-parc-prev"), cc=document.getElementById("f-cc"); if(!el||!cc) return;
+  const card=(state.cartoes||[]).find(c=>c.id===cc.value), pw=document.getElementById("f-parc");
+  if(pw) pw.closest(".field").hidden=!card;
+  const v=parseMoney(document.getElementById("f-valor").value), n=+(pw?pw.value:1), d=document.getElementById("f-data").value||today();
+  if(!card || !(v>0)){ el.textContent=card?"Digite o valor pra ver em quais faturas entra.":""; return; }
+  const ps=parcelasCompra(card,d,v,n);
+  el.innerHTML = n===1 ? `Isso acrescenta <b>${brl(v)}</b> na fatura de ${mesNome(ps[0].ym)} do ${esc(card.nome)}.`
+    : `Isso acrescenta <b>${brl(ps[0].v)} por mês</b> nas faturas do ${esc(card.nome)}, de ${mesNome(ps[0].ym)} até ${mesNome(ps[n-1].ym)}.`;
+}
+function poteFatHTML(){
+  const k=calcDia(), saldo=saldoPoteFat(), nomes=k.metaLista.map(x=>esc(nomeFatura(x.f))).join(" e ");
+  let h=`<div class="pf-box"><div class="row" style="justify-content:space-between"><span class="label">Pote das faturas</span><b class="num">${brl(saldo)}</b></div>`;
+  if(k.metaFat>0.5 && !k.pulada && k.separarAgora>=1) h+=`<div class="porq-big">Separar ${brl(k.separarAgora)} esta semana</div>
+    <p class="small" style="margin:0">Pra ${nomes}. Esse valor já saiu do "pode gastar até domingo".</p>
+    <form id="pf-sug" class="section" novalidate><div class="money"><span>R$</span><input id="pfs-valor" type="text" inputmode="decimal" value="${k.separarAgora.toFixed(2).replace(".",",")}" aria-label="Valor"></div><div id="pfs-err" class="err" hidden></div>
+    <div class="row"><button class="btn" type="submit">Separei</button><button class="btn ghost" type="button" data-act="pf-nao">Agora não</button></div></form>`;
+  else if(k.metaFat>0.5 && k.pulada) h+=`<p class="small" style="margin:0">Você pulou esta semana. O que falta juntar se divide pelas semanas que sobram.</p>`;
+  else if(k.metaFat>0.5) h+=`<p class="small" style="margin:0"><b>Separado desta semana.</b> Volta na próxima.</p>`;
+  h+= pfForm ? `<form id="pf-mov" data-tipo="${pfForm}" class="section" novalidate><label for="pfm-valor"><b>${pfForm==="separar"?"Quanto você separou no pote das faturas?":"Quanto você tirou do pote das faturas?"}</b></label>
+      <div class="money"><span>R$</span><input id="pfm-valor" type="text" inputmode="decimal" placeholder="0,00" autocomplete="off"></div><div id="pfm-err" class="err" hidden></div>
+      <div class="row"><button class="btn" type="submit">Salvar</button><button class="btn ghost" type="button" data-act="pf-cancel">Cancelar</button></div></form>`
+    : `<div class="row"><button type="button" class="btn ghost sm" data-act="pf-s">Separei no pote</button><button type="button" class="btn ghost sm" data-act="pf-t">Tirei do pote</button></div>`;
+  return h+`<span class="hint">Separar e tirar não são gastos nem entradas: o dinheiro só muda de lugar.</span></div>`;
+}
+function calendarioHTML(k){
+  const dia=state.config.diaInicio, renda=sum(state.recorrentes||[], x=>x.valor)||k.E;
+  let c=k.c; const cs=[]; for(let i=0;i<6;i++){ cs.push(c); c=cycleOf(addDays(c.end,1),dia); }
+  const tot=cs.map(c=>({c, v:sum((state.faturas||[]).filter(f=>f.venc>=c.start && f.venc<=c.end), f=>f.valor)}));
+  if(!tot.some(x=>x.v>0.005)) return "";
+  const max=Math.max(...tot.map(x=>x.v),1), alto=tot.filter(x=>renda>0 && x.v/renda>0.35);
+  return `<section class="section"><div class="sec-head"><h2>Faturas dos próximos meses</h2><span class="small muted">por ciclo</span></div>
+    <div class="card cal num">${tot.map(x=>{ const pc=renda>0?x.v/renda*100:0, ruim=pc>35;
+      return `<div class="cal-row"><span class="cal-m">${mesNome(ymDe(x.c.start))}</span><span class="cal-bar"><i class="${ruim?"bad":""}" style="width:${(x.v/max*100).toFixed(1)}%"></i></span><b>${brl(x.v)}</b><small class="${ruim?"st-bad":"muted"}">${renda>0?Math.round(pc)+"%":""}</small></div>`; }).join("")}</div>
+    ${alto.length?`<p class="pote-alert" style="margin:0">Atenção: ${alto.map(x=>`em ${mesNome(ymDe(x.c.start))} as faturas ficam em ${Math.round(x.v/renda*100)}%`).join(", ")} do que entra. O ideal é até 35%.</p>`:""}
+    <p class="hint" style="margin:0">Conta as faturas e parcelas já lançadas. A porcentagem compara com ${sum(state.recorrentes||[],x=>x.valor)>0?"as entradas que se repetem":"o que entrou neste ciclo"}.</p></section>`;
+}
+function pfHistHTML(c){
+  const nome={separar:"Separei no pote das faturas", tirar:"Tirei do pote das faturas", pagar:"Paguei fatura com o pote"};
+  const l=(state.poteFat.movs||[]).filter(m=>m.data>=c.start && m.data<=c.end).sort((a,b)=>a.data<b.data?1:-1); if(!l.length) return "";
+  const fat=id=>{ const f=(state.faturas||[]).find(x=>x.id===id); return f?" · "+esc(nomeFatura(f)):""; };
+  return `<section class="section"><div class="sec-head"><h2>Pote das faturas</h2><span class="small muted">fora dos gastos</span></div>
+    ${l.map(m=>`<div class="item"><i class="dot fatura"></i><div class="t"><div>${m.reemb?"Reembolso pro pote":nome[m.tipo]}</div><small>${longDay(m.data)}${m.fatura?fat(m.fatura):""}</small></div><span class="val num">${m.tipo==="separar"?"+":"−"}${brl(m.valor)}</span>${m.reemb||m.tipo==="pagar"?"":`<button type="button" class="del" data-pf-del="${m.id}">Apagar</button>`}</div>`).join("")}</section>`;
+}
 /* ---------- pote do casal ---------- */
 const casalAtivo = () => !!(state.casal && state.casal.ativo);
 const amor = () => (state.casal && state.casal.apelido) || "seu amor";
@@ -667,6 +778,7 @@ function renderSemana(){
       <div class="bar ${neg?"over":""}"><i style="width:${pct.toFixed(1)}%"></i></div>
       <div class="rows num"><span>Gastei hoje <b>${brl(k.gastosHoje)}</b></span><span>Já gastei na semana <b>${brl(k.gastoSemana)}</b></span></div>
       <div class="sub small">Recalculado todo dia: o que entra e o que passa se divide pelos dias que faltam.</div>
+      ${k.metaFat>0.5 && !k.pulada ? `<div class="sub small"><b>${brl(k.separarAgora>=1?k.separarAgora:k.metaFat)}</b> ${k.separarAgora>=1?"vão pro pote das faturas esta semana":"já foram pro pote das faturas esta semana"}.</div>` : ""}
       ${!k.sugMostrar && k.faltaMao>=1 ? `<div class="sub small">Talvez precise resgatar ${brl(k.faltaMao)} do porquinho até ${ate}.</div>` : ""}
       ${!neg && k.pode>0.005 ? `<div><div class="label" style="margin-bottom:6px">Sugestão por dia${pat.enough?", pelo seu jeito de gastar":""}</div><div class="guide num">${guide.map((g,i)=>`<span class="${i===0?"today":""}">${i===0?"Hoje":DIAS[dow(g.d)]}<b>${brl(g.v)}</b></span>`).join("")}</div></div>` : ""}
     </section>`;
@@ -676,7 +788,7 @@ function renderSemana(){
   if(r.entradas.length){
     html += `<div class="row quick"><button type="button" class="btn" data-act="novo-gasto">+ Registrar gasto</button><button type="button" class="btn ghost" data-act="total-semana">Lançar o total da semana</button></div>` + frequentesHTML();
   }
-  html += faturasHTML(r, true) + potCardHTML();
+  html += faturasHTML(r, true) + calendarioHTML(k) + potCardHTML();
   if(k.E>0){
     const sinal = v => v<-0.005 ? "−"+brl(-v) : brl(v);
     const tl=[[`Sobrava no início de hoje, para ${k.dias} ${k.dias===1?"dia":"dias"}`, k.resto],["Guardar",k.guardar],["Reserva",k.margem],["Gastos fixos",k.fixos]];
@@ -914,8 +1026,13 @@ function updateFtStatus(){
 }
 function linhaFatura(f, c){
   if(editId==="fatura:"+f.id) return editorHTML({...f, tipo:"fatura"});
-  const [cl,st]=statusFatura(f, c);
-  return `<div class="fat-row"><button type="button" class="fixo fat ${f.pago?"ok":""}" data-fatpago="${f.id}" aria-pressed="${!!f.pago}"><span class="ck" aria-hidden="true">${f.pago?"✓":""}</span><span class="n"><span class="fn">${nomeFaturaHTML(f)}</span><small class="${cl}">${st}</small></span><b class="num">${brl(f.valor)}</b></button><button type="button" class="lnk" data-edit="fatura:${f.id}" aria-label="Editar ${esc(nomeFatura(f))}">editar</button></div>`;
+  const [cl,st]=statusFatura(f, c), jt=f.pago?0:(alocar().jt[f.id]||0), {due,win}=janelaFatura(f), plano=temPlano(f);
+  const junta = f.pago ? "" : (plano || jt>0.005)
+    ? `<div class="pf-bar"><i style="width:${Math.min(100,jt/f.valor*100).toFixed(1)}%"></i></div><small class="muted">Já juntei ${brl(jt)} de ${brl(f.valor)}${plano&&win.end>=today()&&win.start<=today()?" · juntando neste ciclo":plano&&win.start>today()?` · começa a juntar em ${ddmm(win.start)}`:""}</small>`
+    : `<small class="muted">Sai do dinheiro do ciclo que começa em ${ddmm(due.start)}</small>`;
+  return `<div class="fat-item"><div class="fat-l1"><span class="fn">${f.pago?"✓ ":""}${nomeFaturaHTML(f)}</span><b class="num">${brl(f.valor)}</b></div>
+    <small class="${cl}">${st}</small>${junta}
+    <div class="row" style="gap:8px">${f.pago?`<button type="button" class="lnk" data-fatdesf="${f.id}">desfazer pagamento</button>`:`<button type="button" class="btn sm fat-btn" data-fatpagar="${f.id}">Paguei</button>`}<button type="button" class="lnk" data-edit="fatura:${f.id}" aria-label="Editar ${esc(nomeFatura(f))}">editar</button></div></div>`;
 }
 /* ---------- edição ---------- */
 const donosLista = () => state.gastos.filter(x=>x.dono).map(x=>({nome:x.dono, data:x.data})).concat(Object.keys(state.tetos||{}).map(k=>({nome:k, data:""})));
@@ -973,10 +1090,11 @@ function faturasHTML(r, topo){
     <div class="fat-top"><div><div class="label">Faturas e contas a pagar</div><div class="fat-big num">${brl(sum(pend,f=>f.valor))}</div>
       <div class="small">${prox?`${prox.venc<today()?"Atrasada":"Próxima"}: ${esc(nomeFatura(prox))}, ${statusFatura(prox, r.c)[1]}`:"Tudo pago por enquanto."}</div></div>
       <span class="pill ${atras?"bad":pend.length?"neutral":"ok"}">${atras?`${atras} ${atras===1?"atrasada":"atrasadas"}`:`${np} de ${lista.length} ${lista.length===1?"paga":"pagas"}`}</span></div>
+    ${poteFatHTML()}
     <div class="fixlist fat-list">${lista.map(f=>linhaFatura(f, r.c)).join("")}</div>
     ${(()=>{ const pas=(state.faturas||[]).filter(f=>f.pago && f.venc<r.c.start).sort((a,b)=>a.venc<b.venc?1:-1).slice(0,12); if(!pas.length) return "";
       return (verPassadas?`<div class="fixlist fat-list">${pas.map(f=>linhaFatura(f, r.c)).join("")}</div>`:"")+`<div><button type="button" class="lnk" data-act="ver-passadas">${verPassadas?"Esconder faturas passadas":`Ver faturas passadas (${pas.length})`}</button></div>`; })()}
-    <p class="hint" style="margin:0">Já reservadas: saem aos poucos das semanas que faltam, e não de uma vez na semana em que vencem. Toque para marcar quando pagar.</p>
+    <p class="hint" style="margin:0">As faturas que vencem no ciclo seguinte são juntadas aos poucos no pote, ao longo do ciclo atual. Quando pagar, toque em Paguei: o valor sai do pote.</p>
     <div><button type="button" class="btn sm fat-btn" data-act="nova-fatura">+ Adicionar fatura</button></div></div></section>`;
 }
 function avisoPote(){
@@ -1035,13 +1153,15 @@ function renderRegistrar(){
     <div class="field"><label for="f-desc">${g?"Com o quê?":"De onde veio?"}</label><input id="f-desc" type="text" list="dl-desc" placeholder="${g?(formModo==="total"?"Ex.: gastos da semana, lanches":"Ex.: lanche, Uber, mercado"):"Ex.: bolsa, mesada, freela"}" autocomplete="off">
       <datalist id="dl-desc">${(g?descs:["Bolsa","Mesada","Pix da família","Salário","Freela"]).map(d=>`<option value="${esc(d)}">`).join("")}</datalist>${nomesChips(g?"gasto":"entrada")}</div>
     ${g?`<div class="field"><label id="lb-origem">Pago com</label><div class="chips" role="group" aria-labelledby="lb-origem">${Object.entries(ORIGENS).filter(([k])=>k!=="pote"||casalAtivo()).map(([k,v])=>`<button type="button" data-origem="${k}" aria-pressed="${formOrigem===k}">${v}</button>`).join("")}</div>
-      <span class="hint">${formOrigem==="pote"?"Gasto de vocês dois, como comida, cinema, passeio ou delivery. Sai do pote do casal, não do seu dinheiro da semana.":formOrigem==="terceiros"?"Quando alguém pagou por você: o cartão dos pais, um Pix que veio só para isso, um empréstimo. Fica separado e não sai do seu dinheiro da semana.":formOrigem==="cartao"?"Sai do dinheiro da semana agora, porque a fatura vai ser paga com o seu dinheiro. Se preferir, não registre as compras e reserve só a fatura, na opção Fatura aqui em cima.":"Pix, débito ou dinheiro vivo."}</span></div>
+      <span class="hint">${formOrigem==="pote"?"Gasto de vocês dois, como comida, cinema, passeio ou delivery. Sai do pote do casal, não do seu dinheiro da semana.":formOrigem==="terceiros"?"Quando alguém pagou por você: o cartão dos pais, um Pix que veio só para isso, um empréstimo. Fica separado e não sai do seu dinheiro da semana.":formOrigem==="cartao"?((state.cartoes||[]).length ? "A compra vai pra fatura do cartão escolhido e o app ajuda a juntar o dinheiro aos poucos." : "Sai do dinheiro da semana agora. Cadastre seus cartões em Ajustes pra compra ir direto pra fatura."):"Pix, débito ou dinheiro vivo."}</span></div>
+      ${g && formOrigem==="cartao" && (state.cartoes||[]).length ? compraCartaoHTML() : ""}
       ${formOrigem==="terceiros"?`<div class="field"><label for="f-dono">Quem pagou?</label><input id="f-dono" type="text" list="dl-dono" placeholder="Ex.: Pai, Mãe, tia" autocomplete="off"><datalist id="dl-dono">${donos.map(d=>`<option value="${esc(d)}">`).join("")}</datalist>${donos.length?`<div class="chips" role="group" aria-label="Quem já pagou por você">${donos.map(d=>`<button type="button" data-dono="${esc(d)}">${esc(d)}</button>`).join("")}</div>`:""}</div>`:""}`:""}
     ${g?`<div class="field"><label id="lb-modo">Foi um gasto só ou o total de vários dias?</label><div class="chips" role="group" aria-labelledby="lb-modo"><button type="button" data-modo="um" aria-pressed="${formModo==="um"}">Um gasto</button><button type="button" data-modo="total" aria-pressed="${formModo==="total"}">Total de vários dias</button></div>
       <span class="hint">${formModo==="total"?"Some tudo o que gastou no período e lance de uma vez. Exemplo: gastei R$ 150 nessa semana.":"Exemplo: um lanche, uma corrida, uma compra."}</span></div>`:""}
     ${g&&formModo==="total"?`<div class="row" style="gap:10px;align-items:flex-start"><div class="field" style="flex:1 1 140px"><label for="f-ini">De</label><input id="f-ini" type="date" value="${inicioSemana()}"></div><div class="field" style="flex:1 1 140px"><label for="f-data">Até</label><input id="f-data" type="date" value="${today()}"></div></div>`
       :`<div class="field"><label for="f-data">Data</label><input id="f-data" type="date" value="${today()}"></div>`}
     ${!g?`<div class="field"><label id="lb-rep">Essa entrada se repete?</label><div class="chips" role="group" aria-labelledby="lb-rep" data-grupo="f-rep"><button type="button" data-val="uma" aria-pressed="true">Só desta vez</button><button type="button" data-val="ciclo" aria-pressed="false">Todo ciclo, nesse dia</button></div><span class="hint">Todo ciclo: o app lança sozinho nos próximos ciclos, no mesmo dia do mês.</span></div>`:""}
+    ${!g && (state.faturas||[]).some(f=>!f.pago) ? `<div class="field"><label for="f-reemb">É reembolso de algo que está numa fatura?</label><select id="f-reemb"><option value="">Não</option>${state.faturas.filter(f=>!f.pago).sort((a,b)=>a.venc<b.venc?-1:1).map(f=>`<option value="${f.id}">Sim, mandar pro pote da ${esc(nomeFatura(f))}</option>`).join("")}</select><span class="hint">Ex.: alguém te pagando algo que você passou no crédito. O dinheiro vai direto pro pote dessa fatura.</span></div>` : ""}
     ${g?`<p class="hint" style="margin:0">Aluguel, academia e outras contas fixas não entram aqui. Cadastre em Ajustes, em Gastos fixos, e marque como pago na tela da semana.</p>`:""}
     <div id="f-err" class="err" hidden></div>
     <button class="btn" type="submit">${g?"Registrar gasto":"Registrar entrada"}</button>
@@ -1058,12 +1178,12 @@ function renderHistorico(){
   const anyOlder = state.gastos.concat(state.entradas).some(x=>x.data<c.start);
   const byDay = {}; items.forEach(x=>{ (byDay[x.data]=byDay[x.data]||[]).push(x); });
   let html = header("Histórico") + `<div class="nav-c"><button type="button" data-act="hist-prev" aria-label="Ciclo anterior" ${anyOlder?"":"disabled"}>‹</button><strong class="num">${ddmm(c.start)} a ${ddmm(c.end)}</strong><button type="button" data-act="hist-next" aria-label="Próximo ciclo" ${histCycleOffset>0?"":"disabled"}>›</button></div>`;
-  html += porqHistHTML(c);
+  html += porqHistHTML(c) + pfHistHTML(c);
   if(!items.length) return html + `<div class="empty">Nada registrado neste ciclo.</div>`;
   html += `<div class="row small muted"><span class="row" style="gap:6px"><i class="dot proprio"></i>Meu dinheiro</span><span class="row" style="gap:6px"><i class="dot cartao"></i>Meu cartão</span><span class="row" style="gap:6px"><i class="dot terceiros"></i>De outra pessoa</span>${items.some(x=>x.tipo==="fatura")?`<span class="row" style="gap:6px"><i class="dot fatura"></i>Fatura</span>`:""}${items.some(x=>x.origem==="pote")?`<span class="row" style="gap:6px"><i class="dot pote"></i>Pote do casal</span>`:""}<span class="row" style="gap:6px"><i class="dot entrada"></i>Entrada</span></div>`;
   html += `<p class="hint" style="margin:0">Toque em Editar para mudar valor, nome, data ou de onde saiu.</p>` + Object.keys(byDay).map(d=>`<div class="day"><h3>${longDay(d)}</h3>${byDay[d].map(x=>{
     if(editId===x.tipo+":"+x.id) return editorHTML(x);
-    const sub = x.tipo==="fatura" ? `${x.cartao?`Fatura de ${mesNome(ymDe(x.venc))}`:"Fatura"} · vence ${ddmm(x.venc)}${x.pago?" · paga":""}` : x.tipo==="entrada" ? "Entrada" : (x.origem==="terceiros" ? `Pago por ${esc(x.dono||"outra pessoa")}` : ORIGENS[x.origem]) + (x.ini && x.ini<x.data ? ` · total de ${ddmm(x.ini)} a ${ddmm(x.data)}` : "");
+    const sub = x.tipo==="fatura" ? `${x.cartao?`Fatura de ${mesNome(ymDe(x.venc))}`:"Fatura"} · vence ${ddmm(x.venc)}${x.pago?" · paga":""}` : x.tipo==="entrada" ? (x.reemb?"Reembolso · foi pro pote da fatura":"Entrada") : (x.origem==="terceiros" ? `Pago por ${esc(x.dono||"outra pessoa")}` : ORIGENS[x.origem]) + (x.ini && x.ini<x.data ? ` · total de ${ddmm(x.ini)} a ${ddmm(x.data)}` : "");
     return `<div class="item"><i class="dot ${x.tipo==="entrada"?"entrada":x.tipo==="fatura"?"fatura":x.origem}"></i><div class="t"><div>${esc(x.desc||"Sem descrição")}</div><small>${sub}</small></div><span class="val num ${x.tipo==="entrada"?"in":""}">${x.tipo==="entrada"?"+":""}${brl(x.valor)}</span><button type="button" class="del" data-edit="${x.tipo}:${x.id}" aria-label="Editar ${esc(x.desc)}">Editar</button></div>`;
   }).join("")}</div>`).join("");
   return html;
@@ -1263,11 +1383,11 @@ function render(){
   app.innerHTML = map[tab]();
   if(tab==="inicio") updatePreview();
   if(tab==="ajustes") updatePotAjustes();
-  if(tab==="registrar") updateFtStatus();
+  if(tab==="registrar"){ updateFtStatus(); updParcPrev(); }
   if(tab==="registrar" && prefill){ const d=document.getElementById("f-desc"), o=document.getElementById("f-dono"), v=document.getElementById("f-valor"); if(d) d.value=prefill.desc; if(o) o.value=prefill.dono||""; prefill=null; if(v) v.focus(); }
   document.querySelectorAll(".tabs button").forEach(b=> b.setAttribute("aria-current", b.dataset.tab===tab ? "page" : "false"));
 }
-function go(t){ tab=t; poteUI=null; editId=null; ajEdit=null; cartaoNovo=false; porqForm=""; render(); window.scrollTo(0,0); }
+function go(t){ tab=t; poteUI=null; editId=null; ajEdit=null; cartaoNovo=false; porqForm=""; pfForm=""; render(); window.scrollTo(0,0); }
 function toast(msg, acao, fn){
   let el=document.querySelector(".toast"); if(!el){ el=document.createElement("div"); el.className="toast"; el.setAttribute("role","status"); document.body.appendChild(el); }
   el.textContent=msg;
@@ -1308,7 +1428,7 @@ app.addEventListener("click",e=>{
   if(b.dataset.del){
     if(!b.classList.contains("confirm")){ b.classList.add("confirm"); b.textContent="Confirmar"; setTimeout(()=>{ if(b.isConnected){ b.classList.remove("confirm"); b.textContent="Apagar"; } },3000); return; }
     const [tp,id]=b.dataset.del.split(":"); const arr = tp==="entrada"?state.entradas: tp==="fatura"?state.faturas : state.gastos;
-    const i=arr.findIndex(x=>x.id===id); if(i>-1) arr.splice(i,1); editId=null; save(); render(); toast("Registro apagado"); return;
+    const i=arr.findIndex(x=>x.id===id); if(i>-1){ if(tp==="gasto" && arr[i].naFatura) aplicarCompra(arr[i],-1); if(tp==="entrada") state.poteFat.movs=state.poteFat.movs.filter(m=>m.entrada!==id); arr.splice(i,1); } editId=null; save(); render(); toast("Registro apagado"); return;
   }
   if(b.dataset.freq!=null){
     const g=frequentes()[+b.dataset.freq]; if(!g) return;
@@ -1316,6 +1436,10 @@ app.addEventListener("click",e=>{
   }
   if(b.dataset.fatcartao){ const v=document.getElementById("ft-valor"), keep=v?v.value:""; fatCartao=b.dataset.fatcartao; render(); const v2=document.getElementById("ft-valor"); if(v2) v2.value=keep; return; }
   if(b.dataset.temcartao){ b.parentElement.querySelectorAll("button").forEach(x=>x.setAttribute("aria-pressed", String(x===b))); document.getElementById("o-cartoes").hidden = b.dataset.temcartao!=="sim"; return; }
+  if(b.dataset.fatpagar){ const f=state.faturas.find(x=>x.id===b.dataset.fatpagar); if(f){ const v=pagarFatura(f); save(); render(); toast(v>0?`Fatura paga. ${brl(v)} saíram do pote das faturas`:"Fatura marcada como paga"); } return; }
+  if(b.dataset.fatdesf){ const f=state.faturas.find(x=>x.id===b.dataset.fatdesf); if(f){ desfazerPagamento(f); save(); render(); toast("Pagamento desfeito"); } return; }
+  if(b.dataset.pfDel){ if(!b.classList.contains("confirm")){ b.classList.add("confirm"); b.textContent="Confirmar"; return; }
+    state.poteFat.movs=state.poteFat.movs.filter(m=>m.id!==b.dataset.pfDel); save(); render(); toast("Removido do pote das faturas"); return; }
   if(b.dataset.porqDel){
     if(!b.classList.contains("confirm")){ b.classList.add("confirm"); b.textContent="Confirmar"; return; }
     state.porquinho.movs=state.porquinho.movs.filter(m=>m.id!==b.dataset.porqDel); save(); render(); toast("Removido do porquinho"); return;
@@ -1341,6 +1465,9 @@ app.addEventListener("click",e=>{
   else if(a==="ir-instalar"){ go("ajustes"); const el=document.getElementById("instalar"); if(el) el.scrollIntoView(); }
   else if(a==="instalar" && deferredPrompt){ deferredPrompt.prompt(); deferredPrompt.userChoice.then(()=>{ deferredPrompt=null; render(); }); }
   else if(a==="porq-g" || a==="porq-r"){ porqForm = a==="porq-g"?"guardar":"resgatar"; render(); const i=document.getElementById("pm-valor"); if(i) i.focus(); }
+  else if(a==="pf-s" || a==="pf-t"){ pfForm = a==="pf-s"?"separar":"tirar"; render(); const i=document.getElementById("pfm-valor"); if(i) i.focus(); }
+  else if(a==="pf-cancel"){ pfForm=""; render(); }
+  else if(a==="pf-nao"){ state.poteFat.pulada=calcDia().iniSem; save(); render(); toast("Tudo bem. O valor se divide pelas próximas semanas."); }
   else if(a==="porq-cancel"){ porqForm=""; render(); }
   else if(a==="porq-nao"){ const k=calcDia(); state.porquinho.dispensa={semana:k.iniSem, dif:k.dif}; save(); render(); toast("Tudo bem. A sugestão volta se o dinheiro mudar ou na semana que vem."); }
   else if(a==="ver-passadas"){ verPassadas=!verPassadas; render(); }
@@ -1390,11 +1517,12 @@ function restore(txt){
     normalizar(s); s.exemplo=false; state=s; save(); go("semana"); toast("Backup restaurado");
   }catch(err){ toast("Esse texto não é um backup do Painel da Grana"); }
 }
-app.addEventListener("input",e=>{ if(e.target.closest("#ob")) updatePreview(); if(e.target.closest("#pote-form")) updatePotAjustes(); });
+app.addEventListener("input",e=>{ if(e.target.closest("#f")) updParcPrev(); if(e.target.closest("#ob")) updatePreview(); if(e.target.closest("#pote-form")) updatePotAjustes(); });
 app.addEventListener("change",e=>{
   if(e.target.id==="o-dia") updatePreview();
   if(e.target.id==="ed-cartao"){ const k=!!e.target.value; ["ed-desc-wrap","ed-data-wrap"].forEach(i=>{ const w=document.getElementById(i); if(w) w.hidden=k; }); const m=document.getElementById("ed-mes-wrap"); if(m) m.hidden=!k; }
   if(e.target.id==="ft-mes") updateFtStatus();
+  if(["f-cc","f-parc","f-data"].includes(e.target.id)) updParcPrev();
   if(e.target.id==="ed-origem"){ const w=document.getElementById("ed-dono-wrap"); if(w) w.hidden = e.target.value!=="terceiros"; }
   if(e.target.dataset.imp!=null && importLista){ const x=importLista[+e.target.dataset.imp]; x.marcado=e.target.checked; e.target.closest(".imp").classList.toggle("off",!x.marcado); const ok=document.getElementById("imp-ok"); if(ok) ok.textContent=impBotao(); }
   if(e.target.dataset.impOrig!=null && importLista) importLista[+e.target.dataset.impOrig].origem=e.target.value;
@@ -1417,12 +1545,19 @@ app.addEventListener("submit",e=>{
     if(formTipo==="gasto" && formOrigem==="terceiros"){ dono=nomeCanonico(document.getElementById("f-dono").value.trim(), state.gastos.filter(x=>x.dono).map(x=>({nome:x.dono, data:x.data})).concat(Object.keys(state.tetos||{}).map(k=>({nome:k, data:""})))); if(!dono){ err.textContent="Diga quem pagou, por exemplo Pai."; err.hidden=false; document.getElementById("f-dono").focus(); return; } }
     leaveExample();
     const antes = formTipo==="gasto" && formOrigem==="pote" ? estadoPote() : null;
-    if(formTipo==="gasto") state.gastos.push({id:uid(), data, valor, desc, origem:formOrigem, ...(dono?{dono}:{}), ...(ini&&ini<data?{ini}:{})});
+    let compra=null;
+    if(formTipo==="gasto"){ const g={id:uid(), data, valor, desc, origem:formOrigem, ...(dono?{dono}:{}), ...(ini&&ini<data?{ini}:{})};
+      const cc=document.getElementById("f-cc");
+      if(formOrigem==="cartao" && cc && cc.value){ Object.assign(g, {naFatura:true, cartaoId:cc.value, parcelas:+document.getElementById("f-parc").value||1}); aplicarCompra(g,1); compra=g; }
+      state.gastos.push(g); }
     else { const e={id:uid(), data, valor, desc}, rep=document.querySelector('[data-grupo="f-rep"] [aria-pressed="true"]');
       if(rep && rep.dataset.val==="ciclo"){ const rc={id:uid(), desc:desc||"Entrada", valor, dia:Math.min(28,Number(data.slice(8,10)))}; state.recorrentes.push(rc); state.lancadas[rc.id+"|"+cycleOf(data,state.config.diaInicio).start]=1; e.rec=rc.id; }
+      const rb=document.getElementById("f-reemb");
+      if(rb && rb.value){ e.reemb=rb.value; delete e.rec; state.poteFat.movs.push({id:uid(), data, tipo:"separar", valor, fatura:rb.value, reemb:true, entrada:e.id}); }
       state.entradas.push(e); }
     save();
     if(formTipo==="entrada") state.porquinho.dispensa=null;
+    if(compra){ const cd=state.cartoes.find(c=>c.id===compra.cartaoId), ps=parcelasCompra(cd, compra.data, compra.valor, compra.parcelas); save(); formTipo="gasto"; formModo="um"; go("semana"); toast(`Compra de ${brl(valor)} no ${cd.nome}: ${compra.parcelas>1?`${brl(ps[0].v)} por mês até ${mesNome(ps[ps.length-1].ym)}`:`vai pra fatura de ${mesNome(ps[0].ym)}`}`); return; }
     let msg = formTipo==="gasto" ? `Gasto de ${brl(valor)} registrado` : `Entrada de ${brl(valor)} registrada`;
     if(antes){ const dep=estadoPote(); if(dep){
       if(dep.saldo<-0.005) msg+=`. O pote passou ${brl(-dep.saldo)}`;
@@ -1470,8 +1605,10 @@ app.addEventListener("submit",e=>{
         const origem=document.getElementById("ed-origem").value; let dono="";
         if(origem==="terceiros"){ dono=nomeCanonico(document.getElementById("ed-dono").value.trim(), donosLista()); if(!dono) return erro("Diga quem pagou, por exemplo Pai."); }
         const iniEl=document.getElementById("ed-ini"); let ini=iniEl?iniEl.value:"", fim=data; if(ini && ini>fim){ const tmp=ini; ini=fim; fim=tmp; }
-        Object.assign(x, {valor, data:fim, origem}); if(dono) x.dono=dono; else delete x.dono; if(ini && ini<fim) x.ini=ini; else delete x.ini;
-      } else Object.assign(x, {valor, data});
+        if(x.naFatura) aplicarCompra({...x},-1);
+        Object.assign(x, {valor, data:fim, origem});
+        if(x.naFatura){ if(origem==="cartao") aplicarCompra(x,1); else { delete x.naFatura; delete x.cartaoId; delete x.parcelas; } } if(dono) x.dono=dono; else delete x.dono; if(ini && ini<fim) x.ini=ini; else delete x.ini;
+      } else { Object.assign(x, {valor, data}); state.poteFat.movs.forEach(m=>{ if(m.entrada===x.id){ m.valor=valor; m.data=data; } }); }
       x.desc=nome;
       const todos=document.getElementById("ed-todos");
       if(todos && todos.checked && nome && chaveNome(nome)!==chaveNome(antigo)) arr.forEach(y=>{ if(y.desc && chaveNome(y.desc)===chaveNome(antigo)) y.desc=nome; });
@@ -1487,6 +1624,14 @@ app.addEventListener("submit",e=>{
     if(tipo==="resgatar" && v>saldoPorquinho()+0.005) return erro(`No porquinho só tem ${brl(saldoPorquinho())}.`);
     leaveExample(); movPorq(tipo, v); if(sug) state.porquinho.semanaOk=calcDia().iniSem;
     porqForm=""; save(); render(); toast(tipo==="guardar"?`Guardado: ${brl(v)} no porquinho`:`Resgatado: ${brl(v)} do porquinho`);
+  }
+  else if(f.id==="pf-mov" || f.id==="pf-sug"){
+    const sug=f.id==="pf-sug", tipo=sug?"separar":f.dataset.tipo, el=document.getElementById(sug?"pfs-valor":"pfm-valor"), err=document.getElementById(sug?"pfs-err":"pfm-err"), v=parseMoney(el.value);
+    const erro=m=>{ err.textContent=m; err.hidden=false; };
+    if(!(v>0)) return erro("Digite um valor maior que zero.");
+    if(tipo==="tirar" && v>saldoPoteFat()+0.005) return erro(`No pote das faturas só tem ${brl(saldoPoteFat())}.`);
+    leaveExample(); state.poteFat.movs.push({id:uid(), data:today(), tipo, valor:r2(v)});
+    pfForm=""; save(); render(); toast(tipo==="separar"?`Separado: ${brl(v)} no pote das faturas`:`Tirado: ${brl(v)} do pote das faturas`);
   }
   else if(f.id==="porq-aj"){
     const v=parseMoney(document.getElementById("pa-valor").value);
