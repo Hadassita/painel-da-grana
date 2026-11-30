@@ -427,7 +427,8 @@ window.addEventListener("beforeinstallprompt",e=>{ e.preventDefault(); deferredP
 window.addEventListener("appinstalled",()=>{ deferredPrompt=null; render(); });
 
 /* ---------- cálculos ---------- */
-const contaNoEnvelope = g => (g.origem==="proprio" || g.origem==="cartao") && !g.naFatura;
+// só gasto com o próprio dinheiro sai do ciclo; compra no crédito só sai quando a fatura vence
+const contaNoEnvelope = g => g.origem==="proprio";
 // um total de vários dias é dividido igualmente entre os dias do período
 function pecas(g){
   if(!g.ini || g.ini>=g.data) return [g];
@@ -451,7 +452,7 @@ function calcDia(){
   const pulada=state.poteFat.pulada===iniSem, pode=porDia*diasSem-gastosHoje+(pulada?reservaHoje:0), sug=metaFaturas(c,iniSem,fimSem,t);
   const weeks=weeksOf(c).map(w=>({...w, gasto:sum(gs.filter(g=>g.data>=w.ini && g.data<=w.fim), g=>g.valor), atual:t>=w.ini && t<=w.fim, passada:w.fim<t, previsto:porDia*w.dias}));
   return {c, t, E, guardar, margem, fixos, faturas, pote, gastosAntes, gastosHoje, resto, dias, porDia, fimSem, diasSem, pode, iniSem, gastoSemana, weeks, pf, pulada, reservaHoje, ...sug, ...ondeEsta(resto-gastosHoje+(pulada?reservaHoje:0), pode, iniSem),
-    proprio:sum(gs.filter(g=>g.origem==="proprio"), g=>g.valor), cartao:sum(gs.filter(g=>g.origem==="cartao"), g=>g.valor)};
+    proprio:sum(gs, g=>g.valor), ...(()=>{ const cr=gastosDia().filter(g=>g.origem==="cartao" && g.data>=c.start && g.data<=c.end); return {cartao:sum(cr,g=>g.valor), credSemana:sum(cr.filter(g=>g.data>=iniSem && g.data<=t),g=>g.valor)}; })()};
 }
 /* ---------- porquinho: só muda o dinheiro de lugar ---------- */
 function saldoPorquinho(){
@@ -560,7 +561,7 @@ function aplicarCompra(g, sinal){
 }
 function compraCartaoHTML(){
   const cs=state.cartoes||[];
-  return `<div class="field"><label for="f-cc">Qual cartão?</label><select id="f-cc">${cs.map(c=>`<option value="${c.id}">${esc(c.nome)}</option>`).join("")}<option value="">Não dizer (sai do dinheiro da semana)</option></select></div>
+  return `<div class="field"><label for="f-cc">Qual cartão?</label><select id="f-cc">${cs.map(c=>`<option value="${c.id}">${esc(c.nome)}</option>`).join("")}<option value="">Não dizer o cartão</option></select></div>
     <div class="field"><label for="f-parc">Em quantas vezes?</label><select id="f-parc">${Array.from({length:12},(_,i)=>i+1).map(n=>`<option value="${n}">${n===1?"1x (à vista)":n+"x"}</option>`).join("")}</select><span class="hint" id="f-parc-prev"></span></div>`;
 }
 function updParcPrev(){
@@ -798,7 +799,7 @@ function renderSemana(){
       <div class="sub">${neg ? (cicloNeg ? "o ciclo está no negativo: já saiu mais do que entrou" : `passou do que dá pra gastar até ${ate}`) : `pode gastar até ${ate}`}</div>
       <div class="perdia num ${k.porDia<-0.005?"neg":""}">${sinal(k.porDia)} por dia</div></div>
       <div class="bar ${neg?"over":""}"><i style="width:${pct.toFixed(1)}%"></i></div>
-      <div class="rows num"><span>Gastei hoje <b>${brl(k.gastosHoje)}</b></span><span>Já gastei na semana <b>${brl(k.gastoSemana)}</b></span></div>
+      <div class="rows num"><span>Gastei hoje <b>${brl(k.gastosHoje)}</b></span><span>Já gastei na semana <b>${brl(k.gastoSemana)}</b>${k.credSemana>0.005?` <span style="opacity:.8">+ ${brl(k.credSemana)} no crédito</span>`:""}</span></div>
       <div class="sub small">Recalculado todo dia: o que entra e o que passa se divide pelos dias que faltam.</div>
       ${k.metaFat>0.5 && !k.pulada ? `<div class="sub small"><b>${brl(k.separarAgora>=1?k.separarAgora:k.metaFat)}</b> ${k.separarAgora>=1?"vão pro pote das faturas esta semana":"já foram pro pote das faturas esta semana"}.</div>` : ""}
       ${!k.sugMostrar && k.faltaMao>=1 ? `<div class="sub small">Talvez precise resgatar ${brl(k.faltaMao)} do porquinho até ${ate}.</div>` : ""}
@@ -825,7 +826,7 @@ function renderSemana(){
           : `<div class="v">Previsto <b class="${x.previsto<-0.005?"neg":""}">${sinal(x.previsto)}</b></div><div class="v small">no ritmo de ${sinal(k.porDia)} por dia</div>`;
         return `<div class="wk ${x.atual?"cur":""}"><div class="d">${ddmm(x.ini)} a ${ddmm(x.fim)}</div>${corpo}<div>${st}</div></div>`;
       }).join("")}</div>
-      <p class="hint" style="margin:0">Gastos no seu dinheiro: ${brl(k.proprio)} · no seu cartão: ${brl(k.cartao)}. Os dois contam como gasto seu, porque a fatura do seu cartão é paga com o seu dinheiro.</p>
+      <p class="hint" style="margin:0">Gastos no seu dinheiro: ${brl(k.proprio)}. No crédito: ${brl(k.cartao)}, que não sai do dinheiro do ciclo agora: entra quando a fatura vence.</p>
     </section>`;
   }
 
@@ -1164,7 +1165,7 @@ function renderRegistrar(){
       return h; })()}
     <div class="field"><label for="ft-valor">Valor</label><div class="money"><span>R$</span><input id="ft-valor" type="text" inputmode="decimal" placeholder="0,00" autocomplete="off"></div></div>
     <p class="hint" style="margin:0">O valor fica reservado e sai aos poucos das semanas que faltam até o fim do ciclo, em vez de pesar só na semana do vencimento. Se o vencimento cair no próximo ciclo, ele é reservado lá.</p>
-    <p class="hint" style="margin:0">Se você já registrou as compras desse cartão aqui como "Meu cartão", não registre a fatura: elas já saíram das semanas. Se registrou só uma parte, coloque só o que falta.</p>
+    <p class="hint" style="margin:0">Compras registradas como "Meu cartão" com o cartão escolhido já entram nessa fatura. Se você registrar o valor total da fatura, ele substitui o que estava somado.</p>
     <div id="ft-err" class="err" hidden></div>
     <button class="btn" type="submit">Reservar fatura</button>
   </form>`;
@@ -1175,7 +1176,7 @@ function renderRegistrar(){
     <div class="field"><label for="f-desc">${g?"Com o quê?":"De onde veio?"}</label><input id="f-desc" type="text" list="dl-desc" placeholder="${g?(formModo==="total"?"Ex.: gastos da semana, lanches":"Ex.: lanche, Uber, mercado"):"Ex.: bolsa, mesada, freela"}" autocomplete="off">
       <datalist id="dl-desc">${(g?descs:["Bolsa","Mesada","Pix da família","Salário","Freela"]).map(d=>`<option value="${esc(d)}">`).join("")}</datalist>${nomesChips(g?"gasto":"entrada")}</div>
     ${g?`<div class="field"><label id="lb-origem">Pago com</label><div class="chips" role="group" aria-labelledby="lb-origem">${Object.entries(ORIGENS).filter(([k])=>k!=="pote"||casalAtivo()).map(([k,v])=>`<button type="button" data-origem="${k}" aria-pressed="${formOrigem===k}">${v}</button>`).join("")}</div>
-      <span class="hint">${formOrigem==="pote"?"Gasto de vocês dois, como comida, cinema, passeio ou delivery. Sai do pote do casal, não do seu dinheiro da semana.":formOrigem==="terceiros"?"Quando alguém pagou por você: o cartão dos pais, um Pix que veio só para isso, um empréstimo. Fica separado e não sai do seu dinheiro da semana.":formOrigem==="cartao"?((state.cartoes||[]).length ? "A compra vai pra fatura do cartão escolhido e o app ajuda a juntar o dinheiro aos poucos." : "Sai do dinheiro da semana agora. Cadastre seus cartões em Ajustes pra compra ir direto pra fatura."):"Pix, débito ou dinheiro vivo."}</span></div>
+      <span class="hint">${formOrigem==="pote"?"Gasto de vocês dois, como comida, cinema, passeio ou delivery. Sai do pote do casal, não do seu dinheiro da semana.":formOrigem==="terceiros"?"Quando alguém pagou por você: o cartão dos pais, um Pix que veio só para isso, um empréstimo. Fica separado e não sai do seu dinheiro da semana.":formOrigem==="cartao"?((state.cartoes||[]).length ? "A compra vai pra fatura do cartão escolhido e o app ajuda a juntar o dinheiro aos poucos." : "Não sai do dinheiro da semana: entra quando a fatura vence. Cadastre seus cartões em Ajustes pra compra ir direto pra fatura."):"Pix, débito ou dinheiro vivo."}</span></div>
       ${g && formOrigem==="cartao" && (state.cartoes||[]).length ? compraCartaoHTML() : ""}
       ${formOrigem==="terceiros"?`<div class="field"><label for="f-dono">Quem pagou?</label><input id="f-dono" type="text" list="dl-dono" placeholder="Ex.: Pai, Mãe, tia" autocomplete="off"><datalist id="dl-dono">${donos.map(d=>`<option value="${esc(d)}">`).join("")}</datalist>${donos.length?`<div class="chips" role="group" aria-label="Quem já pagou por você">${donos.map(d=>`<button type="button" data-dono="${esc(d)}">${esc(d)}</button>`).join("")}</div>`:""}</div>`:""}`:""}
     ${g?`<div class="field"><label id="lb-modo">Foi um gasto só ou o total de vários dias?</label><div class="chips" role="group" aria-labelledby="lb-modo"><button type="button" data-modo="um" aria-pressed="${formModo==="um"}">Um gasto</button><button type="button" data-modo="total" aria-pressed="${formModo==="total"}">Total de vários dias</button></div>
