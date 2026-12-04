@@ -430,7 +430,7 @@ let histCycleOffset = 0;
 let formTipo = "gasto";
 let formOrigem = "proprio";
 let formModo = "um";
-let porqForm = "", pfForm = "", sobraEdit = false;
+let porqForm = "", pfForm = "", sobraEdit = false, fatModo = "somar";
 let editId = null, ajEdit = null, prefill = null, fatCartao = "", verPassadas = false, cartaoNovo = false, ocSeq = 0;
 let poteUI = null; // "form" ao ativar, "desligar" ao desativar
 function inicioSemana(){ const t=today(), seg=addDays(t,-dow(t)), c=cycleOf(t,state.config.diaInicio); return seg<c.start?c.start:seg; }
@@ -578,6 +578,17 @@ function compraCartaoHTML(){
   const cs=state.cartoes||[];
   return `<div class="field"><label for="f-cc">Qual cartão?</label><select id="f-cc">${cs.map(c=>`<option value="${c.id}">${esc(c.nome)}</option>`).join("")}<option value="">Não dizer o cartão</option></select></div>
     <div class="field"><label for="f-parc">Em quantas vezes?</label><select id="f-parc">${Array.from({length:12},(_,i)=>i+1).map(n=>`<option value="${n}">${n===1?"1x (à vista)":n+"x"}</option>`).join("")}</select><span class="hint" id="f-parc-prev"></span></div>`;
+}
+// somar uma compra no crédito: mostra como a fatura fica, sem precisar fazer a conta
+function updSomaPrev(){
+  const el=document.getElementById("ft-soma-prev"); if(!el) return;
+  const card=(state.cartoes||[]).find(c=>c.id===fatCartao), dt=document.getElementById("ft-cdata");
+  if(!card || fatModo!=="somar" || !dt){ el.innerHTML=""; return; }
+  const v=parseMoney(document.getElementById("ft-valor").value), n=+(document.getElementById("ft-parc")||{value:1}).value||1;
+  if(!(v>0)){ el.textContent="Digite o valor da compra pra ver como a fatura fica."; return; }
+  const ps=parcelasCompra(card, dt.value||today(), v, n), M=limiteMes();
+  el.innerHTML = ps.map(x=>{ const antes=sum(state.faturas.filter(f=>f.cartao===card.id && ymDe(f.venc)===x.ym),f=>f.valor), z=compMes(x.ym)+x.v-M.lim;
+    return `Fatura de ${mesNome(x.ym)} do ${esc(card.nome)}: <b>${brl(antes)} → ${brl(antes+x.v)}</b>${M.lim>0 && z>0.005?` <b class="neg">(passa do limite em ${brl(z)})</b>`:""}`; }).join("<br>");
 }
 function updParcPrev(){
   const el=document.getElementById("f-parc-prev"), cc=document.getElementById("f-cc"); if(!el||!cc) return;
@@ -1244,15 +1255,20 @@ function renderRegistrar(){
       let h = cs.length ? `<div class="field"><label id="lb-fc">De qual cartão?</label><div class="chips" role="group" aria-labelledby="lb-fc">${cs.map(c=>`<button type="button" data-fatcartao="${c.id}" aria-pressed="${fatCartao===c.id}"><i class="cdot" style="--c:${corHex(c.cor)}"></i>${esc(c.nome)}</button>`).join("")}<button type="button" data-fatcartao="outra" aria-pressed="${fatCartao==="outra"}">Outra conta ou boleto</button></div></div>`
         : `<p class="hint" style="margin:0">Cadastre seus cartões pra cada fatura aparecer com o nome do cartão, o mês e a cor. <button type="button" class="lnk" data-act="ir-cartoes">Cadastrar cartão</button></p>`;
       if(card){ const cur=ymDe(today()); let def=""; for(let i=-1;i<=3 && !def;i++){ const ym=ymSoma(cur,i); if(vencDe(card,ym)>=today()) def=ym; }
-        h+=`<div class="field"><label for="ft-mes">Fatura de</label><select id="ft-mes">${mesesOpcoes(card, c0.start, def)}</select><span class="hint" id="ft-status"></span></div>`; }
+        h+=`<div class="field"><label id="lb-fmodo">O que você quer fazer?</label><div class="chips" role="group" aria-labelledby="lb-fmodo"><button type="button" data-fatmodo="somar" aria-pressed="${fatModo==="somar"}">Somar uma compra</button><button type="button" data-fatmodo="total" aria-pressed="${fatModo==="total"}">Informar o total da fatura</button></div></div>`;
+        if(fatModo==="somar") h+=`<div class="field"><label for="ft-cdesc">Com o quê? (opcional)</label><input id="ft-cdesc" type="text" placeholder="Ex.: lanche, farmácia" autocomplete="off"></div>
+          <div class="row" style="gap:10px;align-items:flex-end"><div class="field" style="flex:1 1 140px"><label for="ft-cdata">Data da compra</label><input id="ft-cdata" type="date" value="${today()}"></div>
+          <div class="field" style="flex:1 1 120px"><label for="ft-parc">Em quantas vezes?</label><select id="ft-parc">${Array.from({length:12},(_,i)=>i+1).map(n=>`<option value="${n}">${n===1?"1x (à vista)":n+"x"}</option>`).join("")}</select></div></div>`;
+        else h+=`<div class="field"><label for="ft-mes">Fatura de</label><select id="ft-mes">${mesesOpcoes(card, c0.start, def)}</select><span class="hint" id="ft-status"></span></div>`; }
       else h+=`<div class="field"><label for="ft-desc">Qual conta?</label><input id="ft-desc" type="text" placeholder="Ex.: boleto da faculdade" autocomplete="off"></div>
         <div class="field"><label for="ft-venc">Vence em</label><input id="ft-venc" type="date"></div>`;
       return h; })()}
     <div class="field"><label for="ft-valor">Valor</label><div class="money"><span>R$</span><input id="ft-valor" type="text" inputmode="decimal" placeholder="0,00" autocomplete="off"></div></div>
-    <p class="hint" style="margin:0">O valor fica reservado e sai aos poucos das semanas que faltam até o fim do ciclo, em vez de pesar só na semana do vencimento. Se o vencimento cair no próximo ciclo, ele é reservado lá.</p>
-    <p class="hint" style="margin:0">Compras registradas como "Meu cartão" com o cartão escolhido já entram nessa fatura. Se você registrar o valor total da fatura, ele substitui o que estava somado.</p>
+    ${fatModo==="somar" && (state.cartoes||[]).some(c=>c.id===fatCartao) ? `<p class="hint" style="margin:0">A compra entra na fatura do cartão e aparece no Histórico. Não sai do dinheiro da semana agora: entra quando a fatura vence.</p>` : `<p class="hint" style="margin:0">O valor fica reservado e sai aos poucos das semanas que faltam até o fim do ciclo, em vez de pesar só na semana do vencimento. Se o vencimento cair no próximo ciclo, ele é reservado lá.</p>
+    <p class="hint" style="margin:0">Compras registradas como "Meu cartão" com o cartão escolhido já entram nessa fatura. Se você registrar o valor total da fatura, ele substitui o que estava somado.</p>`}
     <div id="ft-err" class="err" hidden></div>
-    <button class="btn" type="submit">Reservar fatura</button>
+    <span class="hint" id="ft-soma-prev"></span>
+    <button class="btn" type="submit">${fatModo==="somar" && (state.cartoes||[]).some(c=>c.id===fatCartao) ? "Somar na fatura" : "Reservar fatura"}</button>
   </form>`;
   return header("Novo registro") + `
   <form id="f" novalidate>
@@ -1492,7 +1508,7 @@ function render(){
   app.innerHTML = map[tab]();
   if(tab==="inicio") updatePreview();
   if(tab==="ajustes") updatePotAjustes();
-  if(tab==="registrar"){ updateFtStatus(); updParcPrev(); }
+  if(tab==="registrar"){ updateFtStatus(); updParcPrev(); updSomaPrev(); }
   if(tab==="registrar" && prefill){ const d=document.getElementById("f-desc"), o=document.getElementById("f-dono"), v=document.getElementById("f-valor"); if(d) d.value=prefill.desc; if(o) o.value=prefill.dono||""; prefill=null; if(v) v.focus(); }
   document.querySelectorAll(".tabs button").forEach(b=> b.setAttribute("aria-current", b.dataset.tab===tab ? "page" : "false"));
 }
@@ -1543,6 +1559,7 @@ app.addEventListener("click",e=>{
     const g=frequentes()[+b.dataset.freq]; if(!g) return;
     formTipo="gasto"; formModo="um"; formOrigem=g.origem; prefill={desc:g.desc, dono:g.dono||""}; go("registrar"); return;
   }
+  if(b.dataset.fatmodo){ const v=document.getElementById("ft-valor"), keep=v?v.value:""; fatModo=b.dataset.fatmodo; render(); const v2=document.getElementById("ft-valor"); if(v2){ v2.value=keep; updSomaPrev(); } return; }
   if(b.dataset.fatcartao){ const v=document.getElementById("ft-valor"), keep=v?v.value:""; fatCartao=b.dataset.fatcartao; render(); const v2=document.getElementById("ft-valor"); if(v2) v2.value=keep; return; }
   if(b.dataset.temcartao){ b.parentElement.querySelectorAll("button").forEach(x=>x.setAttribute("aria-pressed", String(x===b))); document.getElementById("o-cartoes").hidden = b.dataset.temcartao!=="sim"; return; }
   if(b.dataset.fatpagar){ const f=state.faturas.find(x=>x.id===b.dataset.fatpagar); if(f){ const v=pagarFatura(f); save(); render(); toast(v>0?`Fatura paga. ${brl(v)} saíram do pote das faturas`:"Fatura marcada como paga"); } return; }
@@ -1634,12 +1651,13 @@ function restore(txt){
     normalizar(s); s.exemplo=false; state=s; save(); go("semana"); toast("Backup restaurado");
   }catch(err){ toast("Esse texto não é um backup do Painel da Grana"); }
 }
-app.addEventListener("input",e=>{ if(e.target.closest("#f")) updParcPrev(); if(e.target.closest("#ob")) updatePreview(); if(e.target.closest("#pote-form")) updatePotAjustes(); });
+app.addEventListener("input",e=>{ if(e.target.closest("#f")) updParcPrev(); if(e.target.closest("#fat")) updSomaPrev(); if(e.target.closest("#ob")) updatePreview(); if(e.target.closest("#pote-form")) updatePotAjustes(); });
 app.addEventListener("change",e=>{
   if(e.target.id==="o-dia") updatePreview();
   if(e.target.id==="ed-cartao"){ const k=!!e.target.value; ["ed-desc-wrap","ed-data-wrap"].forEach(i=>{ const w=document.getElementById(i); if(w) w.hidden=k; }); const m=document.getElementById("ed-mes-wrap"); if(m) m.hidden=!k; }
   if(e.target.id==="ft-mes") updateFtStatus();
   if(["f-cc","f-parc","f-data"].includes(e.target.id)) updParcPrev();
+  if(["ft-parc","ft-cdata"].includes(e.target.id)) updSomaPrev();
   if(e.target.id==="ed-origem"){ const w=document.getElementById("ed-dono-wrap"); if(w) w.hidden = e.target.value!=="terceiros"; }
   if(e.target.dataset.imp!=null && importLista){ const x=importLista[+e.target.dataset.imp]; x.marcado=e.target.checked; e.target.closest(".imp").classList.toggle("off",!x.marcado); const ok=document.getElementById("imp-ok"); if(ok) ok.textContent=impBotao(); }
   if(e.target.dataset.impOrig!=null && importLista) importLista[+e.target.dataset.impOrig].origem=e.target.value;
@@ -1800,6 +1818,16 @@ app.addEventListener("submit",e=>{
   else if(f.id==="fat"){
     const err=document.getElementById("ft-err"), valor=parseMoney(document.getElementById("ft-valor").value);
     const card=(state.cartoes||[]).find(z=>z.id===fatCartao);
+    if(card && fatModo==="somar"){
+      if(!(valor>0)){ err.textContent="Digite quanto você gastou no crédito, por exemplo 12,00."; err.hidden=false; return; }
+      leaveExample();
+      const cd=(state.cartoes||[]).find(z=>z.id===card.id); if(!cd){ toast("Cadastre o cartão de novo em Ajustes"); return; }
+      const g={id:uid(), data:document.getElementById("ft-cdata").value||today(), valor, desc:document.getElementById("ft-cdesc").value.trim()||"Compra no crédito", origem:"cartao", naFatura:true, cartaoId:cd.id, parcelas:+document.getElementById("ft-parc").value||1};
+      aplicarCompra(g,1); state.gastos.push(g);
+      const ps=parcelasCompra(cd,g.data,g.valor,g.parcelas), f=state.faturas.find(x=>x.cartao===cd.id && ymDe(x.venc)===ps[0].ym);
+      save(); formTipo="gasto"; go("semana");
+      toast(`Somado: ${brl(valor)} no ${cd.nome}${g.parcelas>1?` (${g.parcelas}x de ${brl(ps[0].v)})`:""}. Fatura de ${mesNome(ps[0].ym)}: ${brl(f?f.valor:ps[0].v)}`); return;
+    }
     const desc = card ? card.nome : document.getElementById("ft-desc").value.trim();
     const venc = card ? vencDe(card, document.getElementById("ft-mes").value) : document.getElementById("ft-venc").value;
     const dia=state.config.diaInicio, c=cycleOf(today(),dia);
