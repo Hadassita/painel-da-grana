@@ -205,6 +205,12 @@ textarea{min-height:120px;font-size:13px;font-family:ui-monospace,Menlo,monospac
 .lim-bar{height:12px;border-radius:99px;background:var(--chip);overflow:hidden}
 .lim-bar i{display:block;height:100%;background:var(--mil);border-radius:99px}
 .lim-bar.perto i{background:var(--warn)} .lim-bar.over i{background:var(--bad)}
+.cal-item{display:flex;flex-direction:column;gap:4px;padding-bottom:8px;border-bottom:1px solid var(--line)}
+.cal-item:last-child{border-bottom:0;padding-bottom:0}
+.cal-row{grid-template-columns:104px 1fr auto!important}
+.cal-l2{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:12.5px;color:var(--muted)}
+.cal-l2 b{color:var(--ink)} .cal-l2 b.neg{color:var(--bad)}
+.cal-bar i.perto{background:var(--warn)}
 .toast-act{border:0;background:transparent;color:inherit;font-weight:800;text-decoration:underline;margin-left:10px;padding:2px 4px}
 .freq b{font-weight:700;margin-left:4px}
 .imp-list{display:flex;flex-direction:column;gap:8px}
@@ -582,17 +588,18 @@ function updParcPrev(){
   const ps=parcelasCompra(card,d,v,n);
   el.innerHTML = n===1 ? `Isso acrescenta <b>${brl(v)}</b> na fatura de ${mesNome(ps[0].ym)} do ${esc(card.nome)}.`
     : `Isso acrescenta <b>${brl(ps[0].v)} por mês</b> nas faturas do ${esc(card.nome)}, de ${mesNome(ps[0].ym)} até ${mesNome(ps[n-1].ym)}.`;
-  const L=limiteCredito();
-  if(L && ps[0].ym===L.ym){ const dep=L.usado+ps[0].v; el.innerHTML+=` Com ela, o crédito de ${mesNome(L.ym)} fica em <b>${brl(dep)} de ${brl(L.lim)}</b>${dep>L.lim?", <b>acima do limite seguro</b>":""}.`; }
+  const M=limiteMes();
+  if(M.lim>0){ const acima=ps.map(x=>({ym:x.ym, z:compMes(x.ym)+x.v-M.lim})).filter(x=>x.z>0.005);
+    el.innerHTML += acima.length ? acima.map(x=>` <b class="neg">A parcela de ${mesNome(x.ym)} passa do limite em ${brl(x.z)}.</b>`).join("") : ` Todas as parcelas cabem no limite de ${brl(M.lim)} por mês.`; }
 }
 // limite seguro no crédito: o que já está nas faturas abertas do mês, contra 35% do que entra (ou o valor definido)
 function limiteCredito(){
   const cs=state.cartoes||[]; if(!cs.length) return null;
   const c=cycleOf(today(),state.config.diaInicio), renda=sum(state.recorrentes||[],x=>x.valor)||sum(state.entradas.filter(e=>!e.reemb && e.data>=c.start && e.data<=c.end),e=>e.valor);
-  const lim=state.config.limiteCredito>0 ? state.config.limiteCredito : r2(renda*0.35); if(!(lim>0)) return null;
+  const {lim, pct}=limiteMes(); if(!(lim>0)) return null;
   const abertos=cs.map(cd=>({cd, ym:ymDaCompra(cd,today())})), ym=abertos.map(x=>x.ym).sort()[0];
   const fech=abertos.filter(x=>x.ym===ym).map(x=>fechDe(x.cd,ym)).sort().pop();
-  return {ym, lim, renda, fech, usado:sum((state.faturas||[]).filter(f=>f.cartao && ymDe(f.venc)===ym), f=>f.valor)};
+  return {ym, lim, pct, renda:limiteMes().renda, fech, usado:sum((state.faturas||[]).filter(f=>f.cartao && ymDe(f.venc)===ym), f=>f.valor)};
 }
 function limiteHTML(){
   const L=limiteCredito(); if(!L) return "";
@@ -600,7 +607,7 @@ function limiteHTML(){
   return `<div class="pf-box"><div class="row" style="justify-content:space-between"><span class="label">Limite seguro no crédito · ${mesNome(L.ym)}</span><b class="num">${brl(L.usado)} de ${brl(L.lim)}</b></div>
     <div class="lim-bar ${over?"over":perto?"perto":""}"><i style="width:${pct.toFixed(1)}%"></i></div>
     <p class="small" style="margin:0">${over?`Passou <b>${brl(L.usado-L.lim)}</b> do limite seguro. Se der, segure as compras no crédito até a fatura fechar em ${ddmm(L.fech)}.`:`Ainda dá pra gastar <b>${brl(L.lim-L.usado)}</b> no crédito com segurança até a fatura fechar em ${ddmm(L.fech)}.`}</p>
-    <span class="hint">${state.config.limiteCredito>0?"Limite que você definiu em Ajustes.":`35% do que entra por mês (${brl(L.renda)}). Dá pra mudar em Ajustes.`} Conta tudo que já está nas faturas de ${mesNome(L.ym)}, incluindo parcelas.</span></div>`;
+    <span class="hint">${L.pct}% das entradas que se repetem (${brl(L.renda)}). Dá pra mudar em Ajustes. Conta tudo que já está nas faturas de ${mesNome(L.ym)}, incluindo parcelas.</span></div>`;
 }
 function poteFatHTML(){
   const k=calcDia(), saldo=saldoPoteFat(), nomes=k.metaLista.map(x=>esc(nomeFatura(x.f))).join(" e ");
@@ -617,17 +624,27 @@ function poteFatHTML(){
     : `<div class="row"><button type="button" class="btn ghost sm" data-act="pf-s">Separei no pote</button><button type="button" class="btn ghost sm" data-act="pf-t">Tirei do pote</button></div>`;
   return h+`<span class="hint">Separar e tirar não são gastos nem entradas: o dinheiro só muda de lugar.</span></div>`;
 }
+// limite do crédito por mês, em reais: % das entradas que se repetem
+function limiteMes(){
+  const c=cycleOf(today(),state.config.diaInicio), pct=state.config.limitePct>0?state.config.limitePct:35;
+  const renda=sum(state.recorrentes||[],x=>x.valor)||sum(state.entradas.filter(e=>!e.reemb && !e.sobra && e.data>=c.start && e.data<=c.end),e=>e.valor);
+  return {pct, renda, lim:r2(renda*pct/100)};
+}
+const compMes = ym => r2(sum((state.faturas||[]).filter(f=>f.cartao && ymDe(f.venc)===ym), f=>f.valor));
 function calendarioHTML(k){
-  const dia=state.config.diaInicio, renda=sum(state.recorrentes||[], x=>x.valor)||k.E;
-  let c=k.c; const cs=[]; for(let i=0;i<6;i++){ cs.push(c); c=cycleOf(addDays(c.end,1),dia); }
-  const tot=cs.map(c=>({c, v:sum((state.faturas||[]).filter(f=>f.venc>=c.start && f.venc<=c.end), f=>f.valor)}));
-  if(!tot.some(x=>x.v>0.005)) return "";
-  const max=Math.max(...tot.map(x=>x.v),1), alto=tot.filter(x=>renda>0 && x.v/renda>0.35);
-  return `<section class="section"><div class="sec-head"><h2>Faturas dos próximos meses</h2><span class="small muted">por ciclo</span></div>
-    <div class="card cal num">${tot.map(x=>{ const pc=renda>0?x.v/renda*100:0, ruim=pc>35;
-      return `<div class="cal-row"><span class="cal-m">${mesNome(ymDe(x.c.start))}</span><span class="cal-bar"><i class="${ruim?"bad":""}" style="width:${(x.v/max*100).toFixed(1)}%"></i></span><b>${brl(x.v)}</b><small class="${ruim?"st-bad":"muted"}">${renda>0?Math.round(pc)+"%":""}</small></div>`; }).join("")}</div>
-    ${alto.length?`<p class="pote-alert" style="margin:0">Atenção: ${alto.map(x=>`em ${mesNome(ymDe(x.c.start))} as faturas ficam em ${Math.round(x.v/renda*100)}%`).join(", ")} do que entra. O ideal é até 35%.</p>`:""}
-    <p class="hint" style="margin:0">Conta as faturas e parcelas já lançadas. A porcentagem compara com ${sum(state.recorrentes||[],x=>x.valor)>0?"as entradas que se repetem":"o que entrou neste ciclo"}.</p></section>`;
+  const M=limiteMes(), ym0=ymDe(today()), meses=Array.from({length:6},(_,i)=>ymSoma(ym0,i)).map(ym=>({ym, v:compMes(ym)}));
+  if(!meses.some(x=>x.v>0.005) || !(M.lim>0)) return "";
+  const L=limiteCredito();
+  let topo="";
+  if(L){ const rest=L.lim-L.usado, prox=ymSoma(L.ym,1), depois=Math.max(0,L.lim-compMes(prox));
+    topo = rest>0.005 ? `<div class="label">Pode gastar no crédito agora</div><div class="fat-big num">${brl(rest)}</div><div class="small">na fatura de ${mesNome(L.ym)}, que fecha em ${ddmm(L.fech)}</div>`
+      : `<div class="label">Pode gastar no crédito agora</div><div class="fat-big num">R$ 0,00 <span class="small muted">até ${ddmm(L.fech)}</span></div><div class="small">Depois disso: <b>${brl(depois)}</b> (fatura de ${mesNome(prox)})</div>`; }
+  return `<section class="section"><div class="sec-head"><h2>Faturas dos próximos meses</h2><span class="small muted">limite ${brl(M.lim)} por mês</span></div>
+    ${topo?`<div class="card section">${topo}</div>`:""}
+    <div class="card cal num">${meses.map(x=>{ const pc=M.renda>0?x.v/M.renda*100:0, over=x.v>M.lim+0.005, perto=!over && x.v>=0.8*M.lim;
+      return `<div class="cal-item"><div class="cal-row"><span class="cal-m">${MESES[+x.ym.slice(5)-1]}${x.ym.slice(5)==="01"&&x.ym.slice(0,4)!==ym0.slice(0,4)?" "+x.ym.slice(0,4):""}</span><span class="cal-bar"><i class="${over?"bad":perto?"perto":""}" style="width:${Math.min(100,x.v/M.lim*100).toFixed(1)}%"></i></span><small class="${over?"st-bad":"muted"}">${Math.round(pc)}% de ${M.pct}%</small></div>
+        <div class="cal-l2"><span>${brl(x.v)} de ${brl(M.lim)}</span>${over?`<b class="neg">passou ${brl(x.v-M.lim)}</b>`:`<span>ainda pode gastar no crédito: <b>${brl(M.lim-x.v)}</b></span>`}</div></div>`; }).join("")}</div>
+    <p class="hint" style="margin:0">Comprometido = faturas, parcelas e compras no crédito já lançadas em cada mês. Limite = ${M.pct}% das entradas que se repetem (${brl(M.renda)}). Dá pra mudar a porcentagem em Ajustes.</p></section>`;
 }
 function pfHistHTML(c){
   const nome={separar:"Separei no pote das faturas", tirar:"Tirei do pote das faturas", pagar:"Paguei fatura com o pote"};
@@ -1301,7 +1318,7 @@ function renderAjustes(){
       <h2>Seu ciclo</h2>
       <div class="field"><label for="c-dia">Dia em que o dinheiro entra</label><select id="c-dia">${Array.from({length:28},(_,i)=>i+1).map(n=>`<option value="${n}" ${n===cfg.diaInicio?"selected":""}>Dia ${n}</option>`).join("")}</select><span class="hint">O ciclo é o seu mês do dinheiro: começa no dia em que o dinheiro cai e vai até a véspera desse dia no mês seguinte. Exemplo: se cai no dia 5, o ciclo vai de 5/11 a 4/12.</span></div>
       <div class="field"><label for="c-guardar">Quanto guardar por ciclo</label><div class="money"><span>R$</span><input id="c-guardar" type="text" inputmode="decimal" value="${(cfg.guardar||0).toFixed(2).replace(".",",")}"></div><span class="hint">É o que você separa para juntar, como uma poupança ou um porquinho. Esse valor não entra nas semanas. Pode ser zero.</span></div>
-      <div class="field"><label for="c-limcred">Limite seguro no crédito por mês</label><div class="money"><span>R$</span><input id="c-limcred" type="text" inputmode="decimal" placeholder="automático" value="${state.config.limiteCredito>0?state.config.limiteCredito.toFixed(2).replace(".",","):""}"></div><span class="hint">Deixe vazio pro app calcular: 35% do que entra por mês.</span></div>
+      <div class="field"><label for="c-limpct">Limite seguro no crédito (% das entradas que se repetem)</label><input id="c-limpct" type="number" min="1" max="100" step="1" value="${state.config.limitePct>0?state.config.limitePct:35}"><span class="hint">Começa em 35%. Hoje dá ${brl(limiteMes().lim)} por mês no crédito.</span></div>
       <div class="field"><label for="c-margem">Reserva para imprevistos</label><div class="money"><span>R$</span><input id="c-margem" type="text" inputmode="decimal" value="${(cfg.margem||0).toFixed(2).replace(".",",")}"></div><span class="hint">Reserva é um dinheiro separado que você só usa se acontecer algo fora do plano, como remédio, conserto ou uma passagem de última hora. Também não entra nas semanas. Pode ser zero.</span></div>
       <button class="btn" type="submit">Salvar ajustes</button>
     </div>
@@ -1811,7 +1828,7 @@ app.addEventListener("submit",e=>{
     if(casalAtivo()) state.casal.ciclo=cycleOf(today(),state.config.diaInicio).start;
     state.config.guardar= g>=0 ? g : 0;
     state.config.margem= m>=0 ? m : 0;
-    const lc=parseMoney(document.getElementById("c-limcred").value); state.config.limiteCredito = lc>0 ? lc : 0;
+    const lp=Number(document.getElementById("c-limpct").value); state.config.limitePct = lp>0 && lp<=100 ? lp : 35;
     save(); render(); toast("Ajustes salvos");
   }
   else if(f.id==="fixo"){
