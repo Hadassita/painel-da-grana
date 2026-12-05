@@ -455,28 +455,36 @@ const gastosDia = () => state.gastos.flatMap(pecas);
 
 /* ---------- dinheiro do dia: o que sobra no ciclo dividido pelos dias que faltam ---------- */
 function calcDia(){
-  const cfg=state.config, t=today(), c=cycleOf(t,cfg.diaInicio);
-  const E=sum(state.entradas.filter(e=>!e.reemb && e.data>=c.start && e.data<=t), e=>e.valor);
-  const fixos=sum(state.fixos||[], f=>f.valor), pf=poteFatDia(c,t), faturas=pf.cobertas;
-  const pote=sum(deducoesPote(c), d=>d.valor), guardar=cfg.guardar||0, margem=cfg.margem||0;
+  const cfg=state.config, t=today(), c=cycleOf(t,cfg.diaInicio), dentro=x=>x>=c.start && x<=t;
+  // na mão = sobra anterior + entradas − gastos do próprio dinheiro − o que foi pro pote das faturas − faturas já pagas com dinheiro da conta
+  const E=sum(state.entradas.filter(e=>!e.reemb && dentro(e.data)), e=>e.valor);
   const gs=gastosDia().filter(g=>contaNoEnvelope(g) && g.data>=c.start && g.data<=c.end);
-  const gastosAntes=sum(gs.filter(g=>g.data<t), g=>g.valor), gastosHoje=sum(gs.filter(g=>g.data===t), g=>g.valor);
-  const resto=E-guardar-fixos-faturas-pf.plano-pf.sepAntes-margem-pote-gastosAntes, dias=daysIncl(t,c.end), porDia=resto/dias;
-  const dom=addDays(t,6-dow(t)), fimSem=dom<c.end?dom:c.end, diasSem=daysIncl(t,fimSem), reservaHoje=pf.plano*diasSem/dias;
+  const gastosAntes=sum(gs.filter(g=>g.data<t), g=>g.valor), gastosHoje=sum(gs.filter(g=>g.data===t), g=>g.valor), proprio=gastosAntes+gastosHoje;
+  const sepCiclo=sum((state.poteFat.movs||[]).filter(m=>m.tipo!=="pagar" && !m.reemb && dentro(m.data)), sv);
+  const fats=(state.faturas||[]).filter(f=>f.venc>=c.start && f.venc<=c.end);
+  const pagasConta=sum(fats.filter(f=>f.pago), f=>f.doCiclo!=null?f.doCiclo:f.valor);
+  const naMaoFlux=E-proprio-sepCiclo-pagasConta, potefat=saldoPoteFat();
+  // falta pras faturas = faturas não pagas que vencem neste ciclo − o que já está no pote (nunca negativo)
+  const faturas=sum(fats.filter(f=>!f.pago), f=>f.valor), falta=Math.max(0, faturas-potefat);
+  const fixos=sum(state.fixos||[], f=>f.valor), pote=sum(deducoesPote(c), d=>d.valor), guardar=cfg.guardar||0, margem=cfg.margem||0;
+  const livre=naMaoFlux-falta-guardar-fixos-margem-pote, dias=daysIncl(t,c.end), porDia=livre/dias;
+  const dom=addDays(t,6-dow(t)), fimSem=dom<c.end?dom:c.end, diasSem=daysIncl(t,fimSem);
+  const pode = livre>=0 ? Math.min(livre, porDia*diasSem) : porDia*diasSem;
   const seg=addDays(t,-dow(t)), iniSem=seg>c.start?seg:c.start, gastoSemana=sum(gs.filter(g=>g.data>=iniSem && g.data<=t), g=>g.valor);
-  const pulada=state.poteFat.pulada===iniSem, pode=porDia*diasSem-gastosHoje+(pulada?reservaHoje:0), sug=metaFaturas(c,iniSem,fimSem,t);
+  const pulada=state.poteFat.pulada===iniSem, sug=metaFaturas(c,iniSem,fimSem,t), pf=poteFatDia(c,t);
   const weeks=weeksOf(c).map(w=>({...w, gasto:sum(gs.filter(g=>g.data>=w.ini && g.data<=w.fim), g=>g.valor), atual:t>=w.ini && t<=w.fim, passada:w.fim<t, previsto:porDia*w.dias}));
-  return {c, t, E, guardar, margem, fixos, faturas, pote, gastosAntes, gastosHoje, resto, dias, porDia, fimSem, diasSem, pode, iniSem, gastoSemana, weeks, pf, pulada, reservaHoje, ...sug, ...ondeEsta(resto-gastosHoje+(pulada?reservaHoje:0), pode, iniSem),
-    proprio:sum(gs, g=>g.valor), ...(()=>{ const cr=gastosDia().filter(g=>g.origem==="cartao" && g.data>=c.start && g.data<=c.end); return {cartao:sum(cr,g=>g.valor), credSemana:sum(cr.filter(g=>g.data>=iniSem && g.data<=t),g=>g.valor)}; })()};
+  const cr=gastosDia().filter(g=>g.origem==="cartao" && g.data>=c.start && g.data<=c.end);
+  return {c, t, E, guardar, margem, fixos, faturas, falta, potefat, naMaoFlux, livre, pote, gastosAntes, gastosHoje, resto:livre, dias, porDia, fimSem, diasSem, pode, iniSem, gastoSemana, weeks, pf, pulada, reservaHoje:0, ...sug,
+    ...ondeEsta(livre, pode, iniSem, naMaoFlux), proprio, cartao:sum(cr,g=>g.valor), credSemana:sum(cr.filter(g=>g.data>=iniSem && g.data<=t),g=>g.valor)};
 }
 /* ---------- porquinho: só muda o dinheiro de lugar ---------- */
 function saldoPorquinho(){
   let s=0; [...(state.porquinho.movs||[])].sort((a,b)=>a.data<b.data?-1:a.data>b.data?1:0).forEach(m=>{ if(m.tipo==="ajuste") s=m.valor; else if(m.tipo==="guardar") s+=m.valor; else s-=m.valor; });
   return r2(s);
 }
-function ondeEsta(total, pode, iniSem){
+function ondeEsta(total, pode, iniSem, flux){
   const porq=saldoPorquinho(), maoSug=Math.max(0,pode), alvo=Math.max(0,total-maoSug), dif=r2(porq-alvo);
-  return {total, porq, naMao:total-porq, maoSug, alvo, dif, sugTipo: dif>0?"resgatar":"guardar", sugValor:Math.abs(dif),
+  return {total, porq, naMao:(flux!=null?flux:total)-porq, maoSug, alvo, dif, sugTipo: dif>0?"resgatar":"guardar", sugValor:Math.abs(dif),
     sugMostrar: total>0 && Math.abs(dif)>=10 && !(state.porquinho.dispensa && state.porquinho.dispensa.semana===iniSem && Math.abs(dif-state.porquinho.dispensa.dif)<10), faltaMao: Math.min(porq, maoSug-(total-porq))};
 }
 function porqSugHTML(k){
@@ -624,7 +632,7 @@ function poteFatHTML(){
   const k=calcDia(), saldo=saldoPoteFat(), nomes=k.metaLista.map(x=>esc(nomeFatura(x.f))).join(" e ");
   let h=`<div class="pf-box"><div class="row" style="justify-content:space-between"><span class="label">Pote das faturas</span><b class="num">${brl(saldo)}</b></div>`;
   if(k.metaFat>0.5 && !k.pulada && k.separarAgora>=1) h+=`<div class="porq-big">Separar ${brl(k.separarAgora)} esta semana</div>
-    <p class="small" style="margin:0">Pra ${nomes}. Esse valor já saiu do "pode gastar até domingo".</p>
+    <p class="small" style="margin:0">Pra ${nomes}. Separar tira da mão e põe no pote.</p>
     <form id="pf-sug" class="section" novalidate><div class="money"><span>R$</span><input id="pfs-valor" type="text" inputmode="decimal" value="${k.separarAgora.toFixed(2).replace(".",",")}" aria-label="Valor"></div><div id="pfs-err" class="err" hidden></div>
     <div class="row"><button class="btn" type="submit">Separei</button><button class="btn ghost" type="button" data-act="pf-nao">Agora não</button></div></form>`;
   else if(k.metaFat>0.5 && k.pulada) h+=`<p class="small" style="margin:0">Você pulou esta semana. O que falta juntar se divide pelas semanas que sobram.</p>`;
@@ -851,12 +859,12 @@ function renderSemana(){
   html += faturasHTML(r, true) + calendarioHTML(k) + potCardHTML();
   if(k.E>0){
     const sinal = v => v<-0.005 ? "−"+brl(-v) : brl(v);
-    const tl=[[`Sobrava no início de hoje, para ${k.dias} ${k.dias===1?"dia":"dias"}`, k.resto],["Guardar",k.guardar],["Reserva",k.margem],["Gastos fixos",k.fixos]];
-    if(k.pote>0.005) tl.push(["Pote do casal",k.pote]); if(k.faturas>0.005) tl.push(["Faturas",k.faturas]); tl.push(["Gasto antes de hoje",k.gastosAntes]);
+    const tl=[["Livre no ciclo",k.livre],["Na mão (conta e dinheiro vivo)",k.naMao],["No pote das faturas",k.potefat],["Falta pras faturas",k.falta]];
+    if(k.porq>0.005) tl.push(["No porquinho",k.porq]); if(k.guardar>0.005) tl.push(["Meta de guardar",k.guardar]); if(k.margem>0.005) tl.push(["Reserva",k.margem]); if(k.fixos>0.005) tl.push(["Gastos fixos",k.fixos]); if(k.pote>0.005) tl.push(["Pote do casal",k.pote]);
     html += `<section class="section"><div class="sec-head"><h2>Este ciclo</h2><span class="small muted num">entrou ${brl(k.E)}</span></div>
       ${sobraLinhaHTML(k)}
-      <div class="split num${tl.length%2?" odd":""}">${tl.map(([l,v],i)=>`<div><span class="label">${l}</span><b class="${i===0&&v<-0.005?"neg":""}">${i===0?sinal(v):brl(v)}</b></div>`).join("")}</div>
-      <p class="hint" style="margin:0">O que sobra é o que entrou menos guardar, reserva, fixos${k.pote>0.005?", pote":""}${k.faturas>0.005?", faturas":""} e o que você gastou antes de hoje. Dividido pelos dias que faltam, dá ${sinal(k.porDia)} por dia.</p>
+      <div class="split num${tl.length%2?" odd":""}">${tl.map(([l,v],i)=>`<div><span class="label">${l}</span><b class="${v<-0.005?"neg":""}">${sinal(v)}</b></div>`).join("")}</div>
+      <p class="hint" style="margin:0">Na mão = entradas − gastos do seu dinheiro − o que foi pro pote das faturas. Falta pras faturas = faturas não pagas que vencem até ${ddmm(k.c.end)} (${brl(k.faturas)}) − o que está no pote. Livre = na mão${k.porq>0.005?" + porquinho":""} − falta pras faturas${k.guardar>0.005?" − guardar":""}${k.margem>0.005?" − reserva":""}${k.fixos>0.005?" − fixos":""}${k.pote>0.005?" − pote do casal":""}. Dividido por ${k.dias} ${k.dias===1?"dia":"dias"}, dá ${sinal(k.porDia)} por dia.</p>
       <div class="weeks num">${k.weeks.map(x=>{
         const st = x.atual ? `<span class="pill gold">Esta semana</span>` : x.passada ? `<span class="pill neutral">Encerrada</span>` : `<span class="pill neutral">A seguir</span>`;
         const corpo = x.passada ? `<div class="v">Gasto <b>${brl(x.gasto)}</b></div><div class="v small">média de ${brl(x.gasto/x.dias)} por dia</div>`
