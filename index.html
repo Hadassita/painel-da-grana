@@ -231,7 +231,8 @@ textarea{min-height:120px;font-size:13px;font-family:ui-monospace,Menlo,monospac
 .nav-c button{border:1px solid var(--line);background:var(--surface);border-radius:10px;width:40px;height:40px;font-size:18px}
 .nav-c button:disabled{opacity:.35;cursor:default}
 .day{display:flex;flex-direction:column;gap:6px}
-.day h3{font-size:13px;font-family:var(--f-body);font-weight:600;color:var(--muted);text-transform:capitalize}
+.day h3{font-size:13px;font-family:var(--f-body);font-weight:600;color:var(--muted)}
+.day h3::first-letter{text-transform:uppercase}
 .item{display:flex;align-items:center;gap:12px;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:10px 12px}
 .item .t{flex:1;min-width:0}
 .item .t div{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -300,6 +301,26 @@ textarea{min-height:120px;font-size:13px;font-family:ui-monospace,Menlo,monospac
 .dot.fatura{background:transparent;box-shadow:inset 0 0 0 2px var(--mil-2)}
 details{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:12px 16px}
 details summary{cursor:pointer;font-weight:600}
+details.aj{padding:0}
+details.aj>summary{list-style:none;display:flex;justify-content:space-between;align-items:center;gap:12px;padding:16px;margin:0}
+details.aj>summary::-webkit-details-marker,details.mais>summary::-webkit-details-marker{display:none}
+details.aj>summary::after,details.mais>summary::after{content:"";flex:none;width:9px;height:9px;border-right:2px solid var(--muted);border-bottom:2px solid var(--muted);transform:rotate(45deg);margin:-4px 4px 0 0;transition:transform .2s}
+details.aj[open]>summary::after,details.mais[open]>summary::after{transform:rotate(-135deg);margin-top:4px}
+details.aj>summary .t{display:flex;flex-direction:column;gap:3px;min-width:0}
+details.aj>summary .t b{font-family:var(--f-display);font-size:17px;font-weight:700}
+details.aj>.aj-body{padding:0 16px 16px}
+.aj-in{border:0!important;padding:0!important;background:none!important;box-shadow:none!important;margin:0!important}
+.aj-h{display:none!important}
+details.mais{padding:0;background:none;border:0}
+details.mais>summary{list-style:none;display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 16px;background:var(--surface);border:1px solid var(--line);border-radius:var(--r);margin:0}
+details.mais[open]>summary{margin-bottom:12px}
+details.mais>.mais-body{display:flex;flex-direction:column;gap:12px}
+.passos{display:flex;flex-direction:column;gap:10px}
+.passo{display:flex;align-items:center;gap:12px}
+.passo .ck{flex:none;width:24px;height:24px;border-radius:50%;border:2px solid var(--line);display:grid;place-items:center;font-size:13px;font-weight:800}
+.passo.ok .ck{background:var(--mil);border-color:var(--mil);color:var(--on-mil)}
+.passo.ok .n{text-decoration:line-through;color:var(--muted)}
+.passo .n{flex:1}
 details[open] summary{margin-bottom:10px}
 .priv{font-size:13px;color:var(--muted);background:var(--chip);border-radius:12px;padding:12px 14px}
 @media (prefers-reduced-motion: reduce){*{transition:none!important;animation:none!important}}
@@ -312,7 +333,7 @@ details[open] summary{margin-bottom:10px}
 <div class="wrap" id="app"></div>
 <nav class="tabs" aria-label="Seções">
   <div class="tabs-in">
-    <button data-tab="semana" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 7l9 6 9-6"/></svg>Semana</button>
+    <button data-tab="semana" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/><path d="M10 20v-6h4v6"/></svg>Início</button>
     <button data-tab="registrar" class="add" type="button"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></span>Registrar</button>
     <button data-tab="historico" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>Histórico</button>
     <button data-tab="ajustes" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>Ajustes</button>
@@ -418,6 +439,7 @@ function exampleState(){
     if(w>=4 && rnd()<0.25) st.gastos.push({id:uid(), data:d, valor:Math.round((35+rnd()*25)*100)/100, desc:"iFood", origem:"terceiros", dono:"Pai"});
     d=addDays(d,1);
   }
+  st.entradas.push({id:uid(), data:c1.start, valor:31, desc:"Sobra do ciclo anterior", sobra:true, ajustado:true});
   st.pagos = {[c1.start]:["fx1"]};
   st.cartoes = [{id:"cx1", nome:"Nubank", fecha:7, vence:14, cor:"roxo"}];
   st.faturas = [{id:"ft1", desc:"Nubank", cartao:"cx1", valor:120, venc:vencDe(st.cartoes[0], addDays(c1.start,9).slice(0,7)), criado:c1.start, pago:false}];
@@ -425,6 +447,9 @@ function exampleState(){
   [[0,"Pizza",64],[3,"Cinema",46]].forEach(([n,desc,v])=>{ const d=addDays(c1.start,n); if(d<=t) st.gastos.push({id:uid(), data:d, valor:v, desc, origem:"pote"}); });
   return st;
 }
+const abertos = new Set();
+const op = id => abertos.has(id) ? " open" : "";
+document.addEventListener("toggle", e=>{ const d=e.target; if(d && d.dataset && d.dataset.keep){ if(d.open) abertos.add(d.dataset.keep); else abertos.delete(d.dataset.keep); } }, true);
 let state = load();
 let tab = "semana";
 let histCycleOffset = 0;
@@ -507,7 +532,7 @@ function porqHTML(k){
   if(!k.E) return "";
   const sinal=v=>v<-0.005?"−"+brl(-v):brl(v);
   return `<section class="porq-card" aria-label="Na mão e no porquinho">
-    <div class="sec-head"><h2>Na mão e no porquinho</h2><span class="small muted num">total ${sinal(k.total)}</span></div>
+    <div class="sec-head"><h2>Onde está o seu dinheiro</h2></div>
     <div class="split num"><div><span class="label">Na mão</span><b class="${k.naMao<-0.005?"neg":""}">${sinal(k.naMao)}</b><span class="hint">conta e dinheiro vivo</span></div><div><span class="label">No porquinho</span><b>${brl(k.porq)}</b><span class="hint">pras próximas semanas</span></div></div>
     ${k.sugMostrar ? `<div class="sug section"><div class="porq-big">Sugestão agora: ${k.sugTipo} ${brl(k.sugValor)}</div>
       <p class="small" style="margin:0">Assim ficam ${brl(k.maoSug)} na mão pra gastar até domingo e ${brl(k.alvo)} no porquinho pras próximas semanas.</p>
@@ -626,8 +651,8 @@ function limiteHTML(){
   const pct=Math.min(100,L.usado/L.lim*100), over=L.usado>L.lim+0.005, perto=!over && L.usado>=0.8*L.lim;
   return `<div class="pf-box"><div class="row" style="justify-content:space-between"><span class="label">Limite seguro no crédito · ${mesNome(L.ym)}</span><b class="num">${brl(L.usado)} de ${brl(L.lim)}</b></div>
     <div class="lim-bar ${over?"over":perto?"perto":""}"><i style="width:${pct.toFixed(1)}%"></i></div>
-    <p class="small" style="margin:0">${over?`Passou <b>${brl(L.usado-L.lim)}</b> do limite seguro. Se der, segure as compras no crédito até a fatura fechar em ${ddmm(L.fech)}.`:`Ainda dá pra gastar <b>${brl(L.lim-L.usado)}</b> no crédito com segurança até a fatura fechar em ${ddmm(L.fech)}.`}</p>
-    <span class="hint">${L.pct}% das entradas que se repetem (${brl(L.renda)}). Dá pra mudar em Ajustes. Conta tudo que já está nas faturas de ${mesNome(L.ym)}, incluindo parcelas.</span></div>`;
+    <p class="small" style="margin:0">${over?`Passou <b>${brl(L.usado-L.lim)}</b> do limite seguro. Se der, segure as compras no crédito até a fatura fechar em ${ddmm(L.fech)}. Depois disso, na fatura de ${mesNome(ymSoma(L.ym,1))}, dá <b>${brl(Math.max(0,L.lim-compMes(ymSoma(L.ym,1))))}</b>.`:`Ainda dá pra gastar <b>${brl(L.lim-L.usado)}</b> no crédito com segurança até a fatura fechar em ${ddmm(L.fech)}.`}</p>
+    <span class="hint">O limite é ${L.pct}% do que entra todo ciclo (${brl(L.renda)}). Dá pra mudar em Ajustes.</span></div>`;
 }
 function poteFatHTML(){
   const k=calcDia(), saldo=saldoPoteFat(), nomes=k.metaLista.map(x=>esc(nomeFatura(x.f))).join(" e ");
@@ -642,7 +667,7 @@ function poteFatHTML(){
       <div class="money"><span>R$</span><input id="pfm-valor" type="text" inputmode="decimal" placeholder="0,00" autocomplete="off"></div><div id="pfm-err" class="err" hidden></div>
       <div class="row"><button class="btn" type="submit">Salvar</button><button class="btn ghost" type="button" data-act="pf-cancel">Cancelar</button></div></form>`
     : `<div class="row"><button type="button" class="btn ghost sm" data-act="pf-s">Separei no pote</button><button type="button" class="btn ghost sm" data-act="pf-t">Tirei do pote</button></div>`;
-  return h+`<span class="hint">Separar e tirar não são gastos nem entradas: o dinheiro só muda de lugar.</span></div>`;
+  return h+`<span class="hint">Guarde aqui o dinheiro das faturas. Não é gasto: só muda de lugar.</span></div>`;
 }
 // limite do crédito por mês, em reais: % das entradas que se repetem
 function limiteMes(){
@@ -654,17 +679,12 @@ const compMes = ym => r2(sum((state.faturas||[]).filter(f=>f.cartao && ymDe(f.ve
 function calendarioHTML(k){
   const M=limiteMes(), ym0=ymDe(today()), meses=Array.from({length:6},(_,i)=>ymSoma(ym0,i)).map(ym=>({ym, v:compMes(ym)}));
   if(!meses.some(x=>x.v>0.005) || !(M.lim>0)) return "";
-  const L=limiteCredito();
-  let topo="";
-  if(L){ const rest=L.lim-L.usado, prox=ymSoma(L.ym,1), depois=Math.max(0,L.lim-compMes(prox));
-    topo = rest>0.005 ? `<div class="label">Pode gastar no crédito agora</div><div class="fat-big num">${brl(rest)}</div><div class="small">na fatura de ${mesNome(L.ym)}, que fecha em ${ddmm(L.fech)}</div>`
-      : `<div class="label">Pode gastar no crédito agora</div><div class="fat-big num">R$ 0,00 <span class="small muted">até ${ddmm(L.fech)}</span></div><div class="small">Depois disso: <b>${brl(depois)}</b> (fatura de ${mesNome(prox)})</div>`; }
-  return `<section class="section"><div class="sec-head"><h2>Faturas dos próximos meses</h2><span class="small muted">limite ${brl(M.lim)} por mês</span></div>
-    ${topo?`<div class="card section">${topo}</div>`:""}
+  const passou=meses.filter(x=>x.v>M.lim+0.005).length;
+  return `<details class="mais" data-keep="cal"${op("cal")}><summary><span><b>Crédito nos próximos meses</b><br><span class="small muted">${passou?`<span class="st-bad">${passou} ${passou===1?"mês passou":"meses passaram"} do limite</span>`:`tudo dentro do limite de ${brl(M.lim)} por mês`}</span></span></summary><div class="mais-body">
     <div class="card cal num">${meses.map(x=>{ const pc=M.renda>0?x.v/M.renda*100:0, over=x.v>M.lim+0.005, perto=!over && x.v>=0.8*M.lim;
       return `<div class="cal-item"><div class="cal-row"><span class="cal-m">${MESES[+x.ym.slice(5)-1]}${x.ym.slice(5)==="01"&&x.ym.slice(0,4)!==ym0.slice(0,4)?" "+x.ym.slice(0,4):""}</span><span class="cal-bar"><i class="${over?"bad":perto?"perto":""}" style="width:${Math.min(100,x.v/M.lim*100).toFixed(1)}%"></i></span><small class="${over?"st-bad":"muted"}">${Math.round(pc)}% de ${M.pct}%</small></div>
         <div class="cal-l2"><span>${brl(x.v)} de ${brl(M.lim)}</span>${over?`<b class="neg">passou ${brl(x.v-M.lim)}</b>`:`<span>ainda pode gastar no crédito: <b>${brl(M.lim-x.v)}</b></span>`}</div></div>`; }).join("")}</div>
-    <p class="hint" style="margin:0">Comprometido = faturas, parcelas e compras no crédito já lançadas em cada mês. Limite = ${M.pct}% das entradas que se repetem (${brl(M.renda)}). Dá pra mudar a porcentagem em Ajustes.</p></section>`;
+    <p class="hint" style="margin:0">Cada mês soma faturas, parcelas e compras no crédito já lançadas. Limite = ${M.pct}% do que entra todo ciclo (${brl(M.renda)}).</p></div></details>`;
 }
 function pfHistHTML(c){
   const nome={separar:"Separei no pote das faturas", tirar:"Tirei do pote das faturas", pagar:"Paguei fatura com o pote"};
@@ -822,6 +842,17 @@ function storageWarn(){
   return memOnly ? `<div class="banner"><span><b>Este navegador não está guardando os dados.</b> Tudo some ao fechar a página. Em Ajustes, copie o backup antes de sair.</span></div>` : "";
 }
 
+/* ---------- primeiros passos: some quando termina ou quando a pessoa esconde ---------- */
+function passosHTML(r){
+  if(state.exemplo || state.config.passosOk) return "";
+  const ps=[
+    {ok:state.gastos.length>0, n:"Registre o seu primeiro gasto", b:"Registrar", act:"novo-gasto"},
+    {ok:(state.cartoes||[]).length>0, n:"Tem cartão de crédito? Cadastre aqui", b:"Cadastrar", act:"passo-cartao"},
+    {ok:isStandalone(), n:"Coloque o app na tela do celular", b:"Como", act:"passo-instalar"}];
+  if(ps.every(x=>x.ok)) return "";
+  return `<section class="card section" aria-label="Primeiros passos"><div class="sec-head"><h2>Primeiros passos</h2><button type="button" class="lnk" data-act="passos-ok">esconder</button></div>
+    <div class="passos">${ps.map(x=>`<div class="passo ${x.ok?"ok":""}"><span class="ck" aria-hidden="true">${x.ok?"✓":""}</span><span class="n">${x.n}</span>${x.ok?"":`<button type="button" class="btn ghost sm" data-act="${x.act}">${x.b}</button>`}</div>`).join("")}</div></section>`;
+}
 function renderSemana(){
   const t=today(), r=compute(t), pat=pattern();
   let html = header() + storageWarn() + exampleBanner() + recMatchHTML() + avisoPote() + avisoRec();
@@ -853,18 +884,20 @@ function renderSemana(){
     </section>`;
   }
 
-  html += porqHTML(k);
   if(r.entradas.length){
     html += `<div class="row quick"><button type="button" class="btn" data-act="novo-gasto">+ Registrar gasto</button><button type="button" class="btn ghost" data-act="total-semana">Lançar o total da semana</button></div>` + frequentesHTML();
   }
-  html += faturasHTML(r, true) + calendarioHTML(k) + potCardHTML();
+  html += passosHTML(r) + faturasHTML(r, true) + calendarioHTML(k) + porqHTML(k) + potCardHTML();
   if(k.E>0){
     const sinal = v => v<-0.005 ? "−"+brl(-v) : brl(v);
-    const tl=[["Livre no ciclo",k.livre],["Na mão (conta e dinheiro vivo)",k.naMao],["No pote das faturas",k.potefat],["Falta pras faturas",k.falta]];
-    if(k.porq>0.005) tl.push(["No porquinho",k.porq]); if(k.guardar>0.005) tl.push(["Meta de guardar",k.guardar]); if(k.margem>0.005) tl.push(["Reserva",k.margem]); if(k.fixos>0.005) tl.push(["Gastos fixos",k.fixos]); if(k.pote>0.005) tl.push(["Pote do casal",k.pote]);
+    const tl=[["Livre no ciclo",k.livre],["Na mão (conta e dinheiro vivo)",k.naMao],["No pote das faturas",k.potefat],["Falta pras faturas",k.falta]], tx=[];
+    if(k.porq>0.005) tx.push(["No porquinho",k.porq]); if(k.guardar>0.005) tx.push(["Meta de guardar",k.guardar]); if(k.margem>0.005) tx.push(["Reserva",k.margem]); if(k.fixos>0.005) tx.push(["Gastos fixos",k.fixos]); if(k.pote>0.005) tx.push(["Pote do casal",k.pote]);
+    const tiles=l=>`<div class="split num${l.length%2?" odd":""}">${l.map(([l,v])=>`<div><span class="label">${l}</span><b class="${v<-0.005?"neg":""}">${sinal(v)}</b></div>`).join("")}</div>`;
     html += `<section class="section"><div class="sec-head"><h2>Este ciclo</h2><span class="small muted num">entrou ${brl(k.entrou)}</span></div>
       ${sobraLinhaHTML(k)}
-      <div class="split num${tl.length%2?" odd":""}">${tl.map(([l,v],i)=>`<div><span class="label">${l}</span><b class="${v<-0.005?"neg":""}">${sinal(v)}</b></div>`).join("")}</div>
+      ${tiles(tl)}
+      <details class="mais" data-keep="ciclo"${op("ciclo")}><summary><b>Ver a conta completa e semana a semana</b></summary><div class="mais-body">
+      ${tx.length?tiles(tx):""}
       <p class="hint" style="margin:0">Na mão = o que veio do ciclo passado + entradas − gastos do seu dinheiro − o que foi pro pote das faturas. Falta pras faturas = faturas não pagas que vencem até ${ddmm(k.c.end)} (${brl(k.faturas)}) − o que está no pote. Livre = na mão${k.porq>0.005?" + porquinho":""} − falta pras faturas${k.guardar>0.005?" − guardar":""}${k.margem>0.005?" − reserva":""}${k.fixos>0.005?" − fixos":""}${k.pote>0.005?" − pote do casal":""}. Dividido por ${k.dias} ${k.dias===1?"dia":"dias"}, dá ${sinal(k.porDia)} por dia.</p>
       <div class="weeks num">${k.weeks.map(x=>{
         const st = x.atual ? `<span class="pill gold">Esta semana</span>` : x.passada ? `<span class="pill neutral">Encerrada</span>` : `<span class="pill neutral">A seguir</span>`;
@@ -874,7 +907,7 @@ function renderSemana(){
         return `<div class="wk ${x.atual?"cur":""}"><div class="d">${ddmm(x.ini)} a ${ddmm(x.fim)}</div>${corpo}<div>${st}</div></div>`;
       }).join("")}</div>
       <p class="hint" style="margin:0">Gastos no seu dinheiro: ${brl(k.proprio)}. No crédito: ${brl(k.cartao)}, que não sai do dinheiro do ciclo agora: entra quando a fatura vence.</p>
-    </section>`;
+    </div></details></section>`;
   }
 
   html += faturasHTML(r, false);
@@ -1232,7 +1265,7 @@ function faturasHTML(r, topo){
     <div class="fixlist fat-list">${lista.map(f=>linhaFatura(f, r.c)).join("")}</div>
     ${(()=>{ const pas=(state.faturas||[]).filter(f=>f.pago && f.venc<r.c.start).sort((a,b)=>a.venc<b.venc?1:-1).slice(0,12); if(!pas.length) return "";
       return (verPassadas?`<div class="fixlist fat-list">${pas.map(f=>linhaFatura(f, r.c)).join("")}</div>`:"")+`<div><button type="button" class="lnk" data-act="ver-passadas">${verPassadas?"Esconder faturas passadas":`Ver faturas passadas (${pas.length})`}</button></div>`; })()}
-    <p class="hint" style="margin:0">As faturas que vencem no ciclo seguinte são juntadas aos poucos no pote, ao longo do ciclo atual. Quando pagar, toque em Paguei: o valor sai do pote.</p>
+    <p class="hint" style="margin:0">Pagou uma fatura? Toque em <b>Paguei</b>.</p>
     <div><button type="button" class="btn sm fat-btn" data-act="nova-fatura">+ Adicionar fatura</button></div></div></section>`;
 }
 function avisoPote(){
@@ -1305,7 +1338,7 @@ function renderRegistrar(){
       :`<div class="field"><label for="f-data">Data</label><input id="f-data" type="date" value="${today()}"></div>`}
     ${!g?`<div class="field"><label id="lb-rep">Essa entrada se repete?</label><div class="chips" role="group" aria-labelledby="lb-rep" data-grupo="f-rep"><button type="button" data-val="uma" aria-pressed="true">Só desta vez</button><button type="button" data-val="ciclo" aria-pressed="false">Todo ciclo, nesse dia</button></div><span class="hint">Todo ciclo: o app lança sozinho nos próximos ciclos, no mesmo dia do mês.</span></div>`:""}
     ${!g && (state.faturas||[]).some(f=>!f.pago) ? `<div class="field"><label for="f-reemb">É reembolso de algo que está numa fatura?</label><select id="f-reemb"><option value="">Não</option>${state.faturas.filter(f=>!f.pago).sort((a,b)=>a.venc<b.venc?-1:1).map(f=>`<option value="${f.id}">Sim, mandar pro pote da ${esc(nomeFatura(f))}</option>`).join("")}</select><span class="hint">Ex.: alguém te pagando algo que você passou no crédito. O dinheiro vai direto pro pote dessa fatura.</span></div>` : ""}
-    ${g?`<p class="hint" style="margin:0">Aluguel, academia e outras contas fixas não entram aqui. Cadastre em Ajustes, em Gastos fixos, e marque como pago na tela da semana.</p>`:""}
+    ${g?`<p class="hint" style="margin:0">Aluguel, academia e outras contas fixas não entram aqui. Cadastre em Ajustes, em Gastos fixos, e marque como pago no Início.</p>`:""}
     <div id="f-err" class="err" hidden></div>
     <button class="btn" type="submit">${g?"Registrar gasto":"Registrar entrada"}</button>
     <button type="button" class="btn ghost" data-act="ir-importar">Importar extrato do banco</button>
@@ -1338,11 +1371,34 @@ function installCard(){
     <h2>Instalar no celular</h2>
     <p class="hint" style="margin:0">O Painel vira um ícone na tela inicial e abre como app, até sem internet.</p>
     ${deferredPrompt?`<div><button type="button" class="btn" data-act="instalar">Instalar app</button></div>`:""}
-    <div class="how small" style="gap:8px">
+    <div class="small" style="display:flex;flex-direction:column;gap:8px">
       <div class="${isIOS?"":"muted"}"><b>iPhone:</b> abra no Safari, toque em Compartilhar (o quadrado com a seta) e depois em <b>Adicionar à Tela de Início</b>.</div>
       <div class="${isIOS?"muted":""}"><b>Android:</b> abra no Chrome, toque nos três pontinhos e depois em <b>Instalar app</b> ou <b>Adicionar à tela inicial</b>.</div>
     </div>
   </div>`;
+}
+function resumoAj(t){
+  const c=state.config, n=(x,s,p)=>`${x} ${x===1?s:p}`;
+  if(/Seu ciclo/.test(t)) return `Dinheiro entra no dia ${c.diaInicio} · guardar ${brl(c.guardar||0)} · reserva ${brl(c.margem||0)}`;
+  if(/Entradas que se repetem/.test(t)){ const r=state.recorrentes||[]; return r.length?`${n(r.length,"entrada","entradas")} · ${brl(sum(r,x=>x.valor))} por ciclo`:"Nenhuma ainda: bolsa, mesada, salário"; }
+  if(/Gastos fixos/.test(t)){ const f=state.fixos||[]; return f.length?`${n(f.length,"conta","contas")} · ${brl(sum(f,x=>x.valor))} por ciclo`:"Nenhum ainda: aluguel, internet, academia"; }
+  if(/Porquinho/.test(t)) return `${brl(saldoPorquinho())} guardados`;
+  if(/cartões/.test(t)){ const cs=state.cartoes||[]; return cs.length?cs.map(x=>esc(x.nome)).join(", "):"Nenhum cadastrado"; }
+  if(/Pote do casal/.test(t)) return state.casal.ativo?`Ligado · ${brl(state.casal.semanal)} por semana`:"Desligado";
+  if(/Limites combinados/.test(t)){ const k=Object.keys(state.tetos||{}); return k.length?k.map(esc).join(", "):"Pra quando alguém paga coisas pra você"; }
+  if(/Instalar/.test(t)) return "Vira um app na tela inicial";
+  if(/Apagar tudo/.test(t)) return "Cuidado: não dá pra desfazer";
+  return "";
+}
+function sanfonaAjustes(){
+  const app=document.getElementById("app");
+  app.querySelectorAll(":scope > .card, :scope > form > .card, :scope > form.card").forEach(card=>{
+    const h=card.querySelector("h2"); if(!h) return;
+    const titulo=h.textContent.trim(), key="aj:"+titulo, det=document.createElement("details");
+    det.className="aj card"; det.dataset.keep=key; if(abertos.has(key) || card.querySelector("#aj-ed")) det.open=true;
+    det.innerHTML=`<summary><span class="t"><b>${esc(titulo)}</b><span class="small muted">${resumoAj(titulo)}</span></span></summary><div class="aj-body"></div>`;
+    card.parentNode.insertBefore(det, card); det.querySelector(".aj-body").appendChild(card); card.classList.add("aj-in"); h.classList.add("aj-h");
+  });
 }
 function renderAjustes(){
   const cfg=state.config;
@@ -1353,7 +1409,7 @@ function renderAjustes(){
       <h2>Seu ciclo</h2>
       <div class="field"><label for="c-dia">Dia em que o dinheiro entra</label><select id="c-dia">${Array.from({length:28},(_,i)=>i+1).map(n=>`<option value="${n}" ${n===cfg.diaInicio?"selected":""}>Dia ${n}</option>`).join("")}</select><span class="hint">O ciclo é o seu mês do dinheiro: começa no dia em que o dinheiro cai e vai até a véspera desse dia no mês seguinte. Exemplo: se cai no dia 5, o ciclo vai de 5/11 a 4/12.</span></div>
       <div class="field"><label for="c-guardar">Quanto guardar por ciclo</label><div class="money"><span>R$</span><input id="c-guardar" type="text" inputmode="decimal" value="${(cfg.guardar||0).toFixed(2).replace(".",",")}"></div><span class="hint">É o que você separa para juntar, como uma poupança ou um porquinho. Esse valor não entra nas semanas. Pode ser zero.</span></div>
-      <div class="field"><label for="c-limpct">Limite seguro no crédito (% das entradas que se repetem)</label><input id="c-limpct" type="number" min="1" max="100" step="1" value="${state.config.limitePct>0?state.config.limitePct:35}"><span class="hint">Começa em 35%. Hoje dá ${brl(limiteMes().lim)} por mês no crédito.</span></div>
+      <div class="field"><label for="c-limpct">Limite seguro no crédito, em %</label><input id="c-limpct" type="number" min="1" max="100" step="1" value="${state.config.limitePct>0?state.config.limitePct:35}"><span class="hint">Quanto do que entra todo ciclo pode ir pro crédito. Começa em 35%. Hoje dá ${brl(limiteMes().lim)} por mês.</span></div>
       <div class="field"><label for="c-margem">Reserva para imprevistos</label><div class="money"><span>R$</span><input id="c-margem" type="text" inputmode="decimal" value="${(cfg.margem||0).toFixed(2).replace(".",",")}"></div><span class="hint">Reserva é um dinheiro separado que você só usa se acontecer algo fora do plano, como remédio, conserto ou uma passagem de última hora. Também não entra nas semanas. Pode ser zero.</span></div>
       <button class="btn" type="submit">Salvar ajustes</button>
     </div>
@@ -1384,9 +1440,9 @@ function renderAjustes(){
   </div>
   ${installCard()}
   <div class="priv">Seus dados ficam só neste navegador, neste aparelho. Ninguém mais vê o que você registra. Se limpar os dados do navegador ou trocar de celular, use o backup abaixo para não perder nada.</div>
-  <details>
-    <summary>Backup</summary>
-    <div class="section">
+  <details class="aj card" data-keep="bk"${op("bk")}>
+    <summary><span class="t"><b>Backup</b><span class="small muted">Salve uma cópia pra não perder nada</span></span></summary>
+    <div class="aj-body section">
       <p class="hint" style="margin:0">Copie o texto e guarde num lugar seguro, como uma nota só sua. Para restaurar, cole aqui ou escolha o arquivo.</p>
       <textarea id="bk" aria-label="Texto do backup" spellcheck="false"></textarea>
       <div class="row"><button type="button" class="btn ghost sm" data-act="bk-gerar">Gerar backup</button><button type="button" class="btn ghost sm" data-act="bk-copiar">Copiar</button><button type="button" class="btn sm" data-act="bk-restaurar">Restaurar o texto colado</button></div>
@@ -1406,7 +1462,9 @@ function renderInicio(){
   const c=cycleOf(t,cfg.diaInicio);
   const temEntrada = state.entradas.some(e=>e.data>=c.start && e.data<=c.end) && !state.exemplo;
   let html = header("Como funciona") + `
-  <p class="intro">Você divide o que entra no mês entre as semanas. Assim, todo dia dá pra ver quanto ainda pode gastar até domingo, sem fazer conta.</p>
+  <p class="intro">Você conta quanto entra, e o app mostra todo dia <b>quanto ainda dá pra gastar até domingo</b>. Sem planilha, sem conta.</p>
+  ${temEntrada?"":`<div class="card small" style="display:flex;flex-direction:column;gap:6px"><span>1. Responda as perguntas abaixo (leva 1 minuto).</span><span>2. Toda vez que gastar, toque em <b>Registrar</b>.</span><span>3. Olhe o <b>Início</b> pra saber quanto ainda pode gastar.</span></div>`}
+  <details class="mais" data-keep="como"${temEntrada?" open":op("como")}><summary><b>Entender como funciona</b></summary><div class="mais-body">
   <ol class="how" style="margin:0;padding:0">
     <li><div><b>O dinheiro entra e começa o seu ciclo</b><p>Bolsa, mesada, salário. O ciclo vai do dia em que o dinheiro cai até a véspera desse dia no mês seguinte, e não do dia 1 ao 30.</p></div></li>
     <li><div><b>Uma parte fica de fora</b><p>Logo de cara saem os gastos fixos (aluguel, academia, assinaturas), o que você quer guardar e uma reserva para imprevistos, como farmácia ou um conserto.</p></div></li>
@@ -1414,7 +1472,7 @@ function renderInicio(){
     <li><div><b>Gastou mais ou menos? O app se ajusta sozinho</b><p>Se sobrar, os próximos dias ficam com mais. Se passar, ficam com menos. Dinheiro que entra no meio do ciclo também se espalha pelos dias que faltam.</p></div></li>
     <li><div><b>O que outra pessoa paga fica à parte</b><p>Se alguém paga coisas por você, no cartão dela ou com um dinheiro que manda só para isso, você registra separado, com um limite combinado se quiser.</p></div></li>
     <li><div><b>Quem namora pode ter um pote do casal</b><p>É opcional: um dinheiro separado só pro que vocês fazem juntos. Ele sai de uma vez quando o seu dinheiro entra e não mexe no dinheiro da semana.</p></div></li>
-  </ol>`;
+  </ol></div></details>`;
   if(temEntrada){
     return html + `<button type="button" class="btn" data-tab-go="semana">Voltar para o painel</button>`;
   }
@@ -1492,7 +1550,7 @@ function poteAjustesHTML(){
       <button class="btn" type="button" data-act="pote-off-tudo">Devolver tudo pro meu orçamento (${brl(s)})</button>
       <button class="btn ghost" type="button" data-act="pote-off-dividir">Dividir: ${brl(meio)} pra mim e ${brl(s-meio)} pra ${esc(amor())}</button>`;
     else if(s<-0.005) h+=`<p class="hint" style="margin:0">O pote está ${brl(-s)} no negativo. Ao desativar, esse valor sai do seu dinheiro desta semana.</p><button class="btn" type="button" data-act="pote-off">Desativar</button>`;
-    else h+=`<p class="hint" style="margin:0">O pote está zerado. Ao desativar, o apelido é apagado e o pote some da tela da semana.</p><button class="btn" type="button" data-act="pote-off">Desativar</button>`;
+    else h+=`<p class="hint" style="margin:0">O pote está zerado. Ao desativar, o apelido é apagado e o pote some da tela de início.</p><button class="btn" type="button" data-act="pote-off">Desativar</button>`;
     return h+`<button class="btn ghost" type="button" data-act="pote-cancelar">Cancelar</button></div></div>`;
   }
   return h+`<form id="pote-form" class="section" novalidate>${potFieldsHTML("a", k.ativo?k:{})}<div id="a-p-err" class="err" hidden></div>
@@ -1526,7 +1584,7 @@ function render(){
   const map = {importar:renderImportar, inicio:renderInicio, semana:renderSemana, registrar:renderRegistrar, historico:renderHistorico, ajustes:renderAjustes};
   app.innerHTML = map[tab]();
   if(tab==="inicio") updatePreview();
-  if(tab==="ajustes") updatePotAjustes();
+  if(tab==="ajustes"){ sanfonaAjustes(); updatePotAjustes(); }
   if(tab==="registrar"){ updateFtStatus(); updParcPrev(); updSomaPrev(); }
   if(tab==="registrar" && prefill){ const d=document.getElementById("f-desc"), o=document.getElementById("f-dono"), v=document.getElementById("f-valor"); if(d) d.value=prefill.desc; if(o) o.value=prefill.dono||""; prefill=null; if(v) v.focus(); }
   document.querySelectorAll(".tabs button").forEach(b=> b.setAttribute("aria-current", b.dataset.tab===tab ? "page" : "false"));
@@ -1628,6 +1686,9 @@ app.addEventListener("click",e=>{
   else if(a==="oc-add"){ b.parentElement.insertAdjacentHTML("beforebegin", '<hr class="sep">'+campoCartao("oc"+(++ocSeq))); }
   else if(a==="ed-cancel"){ editId=null; render(); }
   else if(a==="aj-cancel"){ ajEdit=null; render(); }
+  else if(a==="passos-ok"){ state.config.passosOk=true; save(); render(); }
+  else if(a==="passo-cartao"){ abertos.add("aj:Meus cartões de crédito"); go("ajustes"); }
+  else if(a==="passo-instalar"){ abertos.add("aj:Instalar no celular"); go("ajustes"); }
   else if(a==="sobra-aj"){ sobraEdit=true; render(); const i=document.getElementById("sb-valor"); if(i) i.focus(); }
   else if(a==="sobra-cancel"){ sobraEdit=false; render(); }
   else if(a==="rec-ok"){ state.avisoRec=""; save(); render(); }
