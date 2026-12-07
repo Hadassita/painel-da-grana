@@ -389,6 +389,7 @@ function casalPadrao(){ return {ativo:false, apelido:"", semanal:0, modo:"eu", s
 function normalizar(s){ s.tetos=s.tetos||{}; s.fixos=s.fixos||[]; s.pagos=s.pagos||{}; s.casal=Object.assign(casalPadrao(), s.casal||{}); s.casal.descontos=s.casal.descontos||{}; s.faturas=s.faturas||[]; s.cartoes=s.cartoes||[]; s.porquinho=Object.assign({movs:[], semanaOk:""}, s.porquinho||{}); s.recorrentes=s.recorrentes||[]; s.lancadas=s.lancadas||{}; s.poteFat=Object.assign({movs:[], inicio:"", pulada:""}, s.poteFat||{}); if(!s.poteFat.inicio) s.poteFat.inicio=today();
   if(s.recorrentes.length && !s.recorrentes.some(x=>"iniciaCiclo" in x)){ const mx=s.recorrentes.reduce((a,b)=>b.valor>a.valor?b:a); s.recorrentes.forEach(x=>x.iniciaCiclo = x===mx); }
   if(!s.ultimoCiclo) s.ultimoCiclo=cycleOf(today(), s.config.diaInicio||5).start;
+  s.entradas=(s.entradas||[]).filter(e=>!(e.sobra && !e.ajustado));
   return s; }
 function exampleState(){
   const st = freshState(); st.exemplo = true; st.config.guardar = 300; st.config.margem = 100;
@@ -457,13 +458,13 @@ const gastosDia = () => state.gastos.flatMap(pecas);
 function calcDia(){
   const cfg=state.config, t=today(), c=cycleOf(t,cfg.diaInicio), dentro=x=>x>=c.start && x<=t;
   // na mão = sobra anterior + entradas − gastos do próprio dinheiro − o que foi pro pote das faturas − faturas já pagas com dinheiro da conta
-  const E=sum(state.entradas.filter(e=>!e.reemb && dentro(e.data)), e=>e.valor);
+  const E=sum(state.entradas.filter(e=>!e.reemb && !sobraManual(e) && dentro(e.data)), e=>e.valor);
   const gs=gastosDia().filter(g=>contaNoEnvelope(g) && g.data>=c.start && g.data<=c.end);
   const gastosAntes=sum(gs.filter(g=>g.data<t), g=>g.valor), gastosHoje=sum(gs.filter(g=>g.data===t), g=>g.valor), proprio=gastosAntes+gastosHoje;
   const sepCiclo=sum((state.poteFat.movs||[]).filter(m=>m.tipo!=="pagar" && !m.reemb && dentro(m.data)), sv);
   const fats=(state.faturas||[]).filter(f=>f.venc>=c.start && f.venc<=c.end);
   const pagasConta=sum(fats.filter(f=>f.pago), f=>f.doCiclo!=null?f.doCiclo:f.valor);
-  const naMaoFlux=E-proprio-sepCiclo-pagasConta, potefat=saldoPoteFat();
+  const sob=sobraVeio(c), naMaoFlux=caixaAte(t), potefat=saldoPoteFat();
   // falta pras faturas = faturas não pagas que vencem neste ciclo − o que já está no pote (nunca negativo)
   const faturas=sum(fats.filter(f=>!f.pago), f=>f.valor), falta=Math.max(0, faturas-potefat);
   const fixos=sum(state.fixos||[], f=>f.valor), pote=sum(deducoesPote(c), d=>d.valor), guardar=cfg.guardar||0, margem=cfg.margem||0;
@@ -474,7 +475,7 @@ function calcDia(){
   const pulada=state.poteFat.pulada===iniSem, sug=metaFaturas(c,iniSem,fimSem,t), pf=poteFatDia(c,t);
   const weeks=weeksOf(c).map(w=>({...w, gasto:sum(gs.filter(g=>g.data>=w.ini && g.data<=w.fim), g=>g.valor), atual:t>=w.ini && t<=w.fim, passada:w.fim<t, previsto:porDia*w.dias}));
   const cr=gastosDia().filter(g=>g.origem==="cartao" && g.data>=c.start && g.data<=c.end);
-  return {c, t, E, guardar, margem, fixos, faturas, falta, potefat, naMaoFlux, livre, pote, gastosAntes, gastosHoje, resto:livre, dias, porDia, fimSem, diasSem, pode, iniSem, gastoSemana, weeks, pf, pulada, reservaHoje:0, ...sug,
+  return {c, t, E:E+Math.max(0, sob.manual?sob.manual.valor:(sob.total||0)), entrou:E, sob, guardar, margem, fixos, faturas, falta, potefat, naMaoFlux, livre, pote, gastosAntes, gastosHoje, resto:livre, dias, porDia, fimSem, diasSem, pode, iniSem, gastoSemana, weeks, pf, pulada, reservaHoje:0, ...sug,
     ...ondeEsta(livre, pode, iniSem, naMaoFlux), proprio, cartao:sum(cr,g=>g.valor), credSemana:sum(cr.filter(g=>g.data>=iniSem && g.data<=t),g=>g.valor)};
 }
 /* ---------- porquinho: só muda o dinheiro de lugar ---------- */
@@ -646,7 +647,7 @@ function poteFatHTML(){
 // limite do crédito por mês, em reais: % das entradas que se repetem
 function limiteMes(){
   const c=cycleOf(today(),state.config.diaInicio), pct=state.config.limitePct>0?state.config.limitePct:35;
-  const renda=sum(state.recorrentes||[],x=>x.valor)||sum(state.entradas.filter(e=>!e.reemb && !e.sobra && e.data>=c.start && e.data<=c.end),e=>e.valor);
+  const renda=sum(state.recorrentes||[],x=>x.valor)||sum(state.entradas.filter(e=>!e.reemb && !e.sobra && !sobraManual(e) && e.data>=c.start && e.data<=c.end),e=>e.valor);
   return {pct, renda, lim:r2(renda*pct/100)};
 }
 const compMes = ym => r2(sum((state.faturas||[]).filter(f=>f.cartao && ymDe(f.venc)===ym), f=>f.valor));
@@ -861,10 +862,10 @@ function renderSemana(){
     const sinal = v => v<-0.005 ? "−"+brl(-v) : brl(v);
     const tl=[["Livre no ciclo",k.livre],["Na mão (conta e dinheiro vivo)",k.naMao],["No pote das faturas",k.potefat],["Falta pras faturas",k.falta]];
     if(k.porq>0.005) tl.push(["No porquinho",k.porq]); if(k.guardar>0.005) tl.push(["Meta de guardar",k.guardar]); if(k.margem>0.005) tl.push(["Reserva",k.margem]); if(k.fixos>0.005) tl.push(["Gastos fixos",k.fixos]); if(k.pote>0.005) tl.push(["Pote do casal",k.pote]);
-    html += `<section class="section"><div class="sec-head"><h2>Este ciclo</h2><span class="small muted num">entrou ${brl(k.E)}</span></div>
+    html += `<section class="section"><div class="sec-head"><h2>Este ciclo</h2><span class="small muted num">entrou ${brl(k.entrou)}</span></div>
       ${sobraLinhaHTML(k)}
       <div class="split num${tl.length%2?" odd":""}">${tl.map(([l,v],i)=>`<div><span class="label">${l}</span><b class="${v<-0.005?"neg":""}">${sinal(v)}</b></div>`).join("")}</div>
-      <p class="hint" style="margin:0">Na mão = entradas − gastos do seu dinheiro − o que foi pro pote das faturas. Falta pras faturas = faturas não pagas que vencem até ${ddmm(k.c.end)} (${brl(k.faturas)}) − o que está no pote. Livre = na mão${k.porq>0.005?" + porquinho":""} − falta pras faturas${k.guardar>0.005?" − guardar":""}${k.margem>0.005?" − reserva":""}${k.fixos>0.005?" − fixos":""}${k.pote>0.005?" − pote do casal":""}. Dividido por ${k.dias} ${k.dias===1?"dia":"dias"}, dá ${sinal(k.porDia)} por dia.</p>
+      <p class="hint" style="margin:0">Na mão = o que veio do ciclo passado + entradas − gastos do seu dinheiro − o que foi pro pote das faturas. Falta pras faturas = faturas não pagas que vencem até ${ddmm(k.c.end)} (${brl(k.faturas)}) − o que está no pote. Livre = na mão${k.porq>0.005?" + porquinho":""} − falta pras faturas${k.guardar>0.005?" − guardar":""}${k.margem>0.005?" − reserva":""}${k.fixos>0.005?" − fixos":""}${k.pote>0.005?" − pote do casal":""}. Dividido por ${k.dias} ${k.dias===1?"dia":"dias"}, dá ${sinal(k.porDia)} por dia.</p>
       <div class="weeks num">${k.weeks.map(x=>{
         const st = x.atual ? `<span class="pill gold">Esta semana</span>` : x.passada ? `<span class="pill neutral">Encerrada</span>` : `<span class="pill neutral">A seguir</span>`;
         const corpo = x.passada ? `<div class="v">Gasto <b>${brl(x.gasto)}</b></div><div class="v small">média de ${brl(x.gasto/x.dias)} por dia</div>`
@@ -913,7 +914,7 @@ function dataNoCiclo(dia, c){ const [y,m]=c.start.split("-").map(Number); const 
 function matchesRec(){
   const out=[], lim=addDays(today(),-35), dia=state.config.diaInicio;
   state.entradas.forEach(e=>{
-    if(e.rec||e.reemb||e.sobra||e.naoRec||e.data<lim) return;
+    if(e.rec||e.reemb||e.sobra||sobraManual(e)||e.naoRec||e.data<lim) return;
     (state.recorrentes||[]).some(rc=>{
       const [y,m]=e.data.split("-").map(Number), ke=chaveNome(e.desc), kr=chaveNome(rc.desc);
       const nomeOk = ke && kr && (ke.includes(kr) || kr.includes(ke)), valOk = Math.abs(e.valor-rc.valor)<=rc.valor*0.1;
@@ -934,12 +935,24 @@ function recMatchHTML(){
     <span class="row" style="gap:8px"><button class="btn sm" type="button" data-recsim="${p.e.id}|${p.rc.id}|${p.alvo}">Sim</button><button class="btn ghost sm" type="button" data-recnao="${p.e.id}">Não, é outra</button></span></div>`;
 }
 /* ---------- sobra do ciclo anterior passa sozinha ---------- */
-function sobraDoCiclo(c){
-  const E=sum(state.entradas.filter(e=>!e.reemb && e.data>=c.start && e.data<=c.end), e=>e.valor);
-  const fat=poteFatDia(c, addDays(c.end,1)).cobertas, pote=sum(deducoesPote(c), d=>d.valor);
-  const sep=sum((state.poteFat.movs||[]).filter(m=>m.tipo!=="pagar" && !m.reemb && m.data>=c.start && m.data<=c.end), sv);
-  const gastos=sum(gastosDia().filter(g=>contaNoEnvelope(g) && g.data>=c.start && g.data<=c.end), g=>g.valor);
-  return E-(state.config.guardar||0)-sum(state.fixos||[],f=>f.valor)-fat-pote-sep-gastos;
+// sobra lançada à mão (ou ajustada): vale como ponto de partida, e o histórico antes dela não conta
+const sobraManual = e => !e.reemb && (e.sobra ? !!e.ajustado : /sobra/i.test(e.desc||""));
+function porqAte(fim){ let s=0; [...(state.porquinho.movs||[])].filter(m=>m.data<=fim).sort((a,b)=>a.data<b.data?-1:a.data>b.data?1:0).forEach(m=>{ if(m.tipo==="ajuste") s=m.valor; else if(m.tipo==="guardar") s+=m.valor; else s-=m.valor; }); return r2(s); }
+// dinheiro real (conta + dinheiro vivo + porquinho) no fim do dia "fim", desde o começo dos registros
+function caixaAte(fim){
+  const dia=state.config.diaInicio, cps=state.entradas.filter(e=>sobraManual(e) && e.data<=fim).sort((a,b)=>a.data<b.data?1:-1);
+  const base=cps.length ? cycleOf(cps[0].data,dia).start : "0000-00-00", ok=x=>x>=base && x<=fim;
+  const E=sum(state.entradas.filter(e=>!e.reemb && !(e.sobra && !e.ajustado) && ok(e.data)), e=>e.valor);
+  const G=sum(gastosDia().filter(g=>contaNoEnvelope(g) && ok(g.data)), g=>g.valor);
+  const S=sum((state.poteFat.movs||[]).filter(m=>m.tipo!=="pagar" && !m.reemb && ok(m.data)), sv);
+  const P=sum((state.faturas||[]).filter(f=>f.pago && ok(f.venc)), f=>f.doCiclo!=null?f.doCiclo:f.valor);
+  return E-G-S-P;
+}
+// o que veio do ciclo passado (na mão, sem o porquinho); zero se você lançou a sobra à mão neste ciclo
+function sobraVeio(c){
+  const manual=state.entradas.find(e=>sobraManual(e) && e.data>=c.start && e.data<=c.end);
+  if(manual) return {manual, valor:r2(manual.valor-porqAte(addDays(c.start,-1)))};
+  const fim=addDays(c.start,-1); return {manual:null, valor:r2(caixaAte(fim)-porqAte(fim)), total:r2(caixaAte(fim))};
 }
 function fecharCiclos(){
   const dia=state.config.diaInicio, cur=cycleOf(today(),dia);
@@ -948,8 +961,6 @@ function fecharCiclos(){
   let c=cycleOf(state.ultimoCiclo,dia), n=0;
   while(c.start<cur.start && n++<24){
     const prox=addDays(c.end,1);
-    if(!state.entradas.some(e=>e.sobra && e.ciclo===c.start)){ const v=r2(sobraDoCiclo(c));
-      state.entradas.push({id:uid(), data:prox, valor:v, desc:v<0?"Faltou no ciclo anterior":"Sobra do ciclo anterior", sobra:true, ciclo:c.start}); }
     c=cycleOf(prox,dia);
   }
   state.ultimoCiclo=cur.start; return true;
@@ -959,13 +970,13 @@ function manutencao(){
   const b=fecharPote(), c=lancarRecorrentes(pend); return a||b||c;
 }
 function sobraLinhaHTML(k){
-  const s=state.entradas.find(e=>e.sobra && e.data>=k.c.start && e.data<=k.c.end); if(!s) return "";
-  const v=s.valor, txt=`${v<0?"Faltou no ciclo anterior":"Sobra do ciclo anterior"}: <b class="${v<0?"neg":""}">${v<0?"−":""}${brl(Math.abs(v))}</b>`;
-  if(sobraEdit) return `<form id="sobra-aj" data-id="${s.id}" class="card section" novalidate><b>Ajustar a sobra do ciclo anterior</b>
+  const s=k.sob, v=s.valor; if(!s.manual && Math.abs(v)<0.005 && !sobraEdit) return "";
+  const txt=`Veio do ciclo passado: <b class="${v<0?"neg":""}">${v<0?"−":""}${brl(Math.abs(v))}</b>`;
+  if(sobraEdit) return `<form id="sobra-aj" data-id="${s.manual?s.manual.id:""}" data-ini="${k.c.start}" class="card section" novalidate><b>Quanto você tinha na mão quando o ciclo virou?</b>
     <div class="money"><span>R$</span><input id="sb-valor" type="text" inputmode="decimal" value="${v.toFixed(2).replace(".",",")}" aria-label="Valor"></div>
-    <span class="hint">Coloque o que você tinha de verdade na conta e no porquinho quando o ciclo virou, sem o pote das faturas. Se faltou, use o sinal de menos, por exemplo −20,00.</span>
+    <span class="hint">Conta e dinheiro vivo no dia ${ddmm(addDays(k.c.start,-1))}, sem o porquinho e sem o pote das faturas. Se faltou, use o sinal de menos, por exemplo −20,00.</span>
     <div class="row"><button class="btn" type="submit">Salvar</button><button class="btn ghost" type="button" data-act="sobra-cancel">Cancelar</button></div></form>`;
-  return `<div class="card row" style="justify-content:space-between"><span>${txt}${s.ajustado?' <span class="muted small">(ajustada)</span>':' <span class="muted small">(automática)</span>'}</span><button class="btn ghost sm" type="button" data-act="sobra-aj">ajustar</button></div>`;
+  return `<div class="card row" style="justify-content:space-between"><span>${txt}${s.manual?' <span class="muted small">(lançada por você)</span>':' <span class="muted small">(automática)</span>'}</span><button class="btn ghost sm" type="button" data-act="sobra-aj">ajustar</button></div>`;
 }
 function lancarRecorrentes(pend){
   const t=today(), c=cycleOf(t,state.config.diaInicio), novos=[];
@@ -1778,9 +1789,11 @@ app.addEventListener("submit",e=>{
     pfForm=""; save(); render(); toast(tipo==="separar"?`Separado: ${brl(v)} no pote das faturas`:`Tirado: ${brl(v)} do pote das faturas`);
   }
   else if(f.id==="sobra-aj"){
-    const v=parseMoney(document.getElementById("sb-valor").value.replace("−","-")), s=state.entradas.find(x=>x.id===f.dataset.id);
+    const v=parseMoney(document.getElementById("sb-valor").value.replace("−","-")), ini=f.dataset.ini, pq=porqAte(addDays(ini,-1));
     if(!isFinite(v)){ toast("Digite um valor, por exemplo 31,00 ou −20,00"); return; }
-    if(s){ s.valor=r2(v); s.desc=v<0?"Faltou no ciclo anterior":"Sobra do ciclo anterior"; s.ajustado=true; }
+    let s=state.entradas.find(x=>x.id===f.dataset.id);
+    if(!s){ s={id:uid(), data:ini, sobra:true}; state.entradas.push(s); }
+    s.valor=r2(v+pq); s.desc=v<0?"Faltou no ciclo anterior":"Sobra do ciclo anterior"; s.ajustado=true;
     sobraEdit=false; save(); render(); toast("Sobra ajustada");
   }
   else if(f.id==="porq-aj"){
