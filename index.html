@@ -180,6 +180,11 @@ textarea{min-height:120px;font-size:13px;font-family:ui-monospace,Menlo,monospac
 .sep{border:0;border-top:1px solid var(--line);margin:4px 0;width:100%}
 .env .perdia{font-size:15px;font-weight:600;color:var(--on-mil);margin-top:6px}
 .env .perdia.neg{color:#FFB3A8}
+.env .conta{display:flex;flex-direction:column;gap:2px;padding-bottom:14px;border-bottom:1px solid rgba(255,255,255,.18)}
+.env .mid{font-family:var(--f-display);font-weight:800;font-size:32px;line-height:1.05;letter-spacing:-.02em;color:var(--on-mil)}
+.env .mid.over{color:#FFB3A8}
+.env .aviso{background:rgba(244,197,66,.18);border:1px solid rgba(244,197,66,.45);border-radius:12px;padding:10px 12px;font-size:14px;color:var(--on-mil)}
+.env .aviso b{color:var(--accent)}
 .neg{color:var(--bad)}
 .porq-card{background:var(--chip);border-radius:var(--r);padding:16px;display:flex;flex-direction:column;gap:10px}
 .porq-card .split > div{background:var(--surface)}
@@ -495,7 +500,7 @@ function calcDia(){
   const fixos=sum(state.fixos||[], f=>f.valor), pote=sum(deducoesPote(c), d=>d.valor), guardar=cfg.guardar||0, margem=cfg.margem||0;
   const livre=naMaoFlux-falta-guardar-fixos-margem-pote, dias=daysIncl(t,c.end), porDia=livre/dias;
   const dom=addDays(t,6-dow(t)), fimSem=dom<c.end?dom:c.end, diasSem=daysIncl(t,fimSem);
-  const pode = livre>=0 ? Math.min(livre, porDia*diasSem) : porDia*diasSem;
+  const cent=v=>Math.round(v*100+(v>=0?1e-7:-1e-7))/100, pode = cent(livre>=0 ? Math.min(livre, porDia*diasSem) : porDia*diasSem);
   const seg=addDays(t,-dow(t)), iniSem=seg>c.start?seg:c.start, gastoSemana=sum(gs.filter(g=>g.data>=iniSem && g.data<=t), g=>g.valor);
   const pulada=state.poteFat.pulada===iniSem, sug=metaFaturas(c,iniSem,fimSem,t), pf=poteFatDia(c,t);
   const weeks=weeksOf(c).map(w=>({...w, gasto:sum(gs.filter(g=>g.data>=w.ini && g.data<=w.fim), g=>g.valor), atual:t>=w.ini && t<=w.fim, passada:w.fim<t, previsto:porDia*w.dias}));
@@ -870,16 +875,19 @@ function renderSemana(){
     const wts = restDays.map(x=> pat.enough ? Math.max(pat.avg[dow(x)], 0.01) : 1), wsum = wts.reduce((s,v)=>s+v,0);
     const guide = restDays.map((x,i)=>({d:x, v: Math.max(0,k.pode)*wts[i]/wsum}));
     const sinal = v => v<-0.005 ? "−"+brl(-v) : brl(v);
-    html += `<section class="env" aria-label="Dinheiro da semana">
-      <div class="label">Dinheiro da semana · ${ddmm(k.iniSem)} a ${ddmm(k.fimSem)}</div>
+    // aviso: o que dá pra gastar é maior do que tem na conta → o resto está no porquinho
+    const resgate = k.porq>0.005 && !neg ? r2(k.pode - k.naMao) : 0;
+    html += `<section class="env" aria-label="Seu dinheiro agora">
+      <div class="conta"><div class="label">Na conta agora</div><div class="mid num ${k.naMao<-0.005?"over":""}">${sinal(k.naMao)}</div><div class="sub small">conta e dinheiro vivo, sem porquinho e sem pote das faturas</div></div>
+      <div class="label">Pode gastar até ${ate} · ${ddmm(k.iniSem)} a ${ddmm(k.fimSem)}</div>
       <div><div class="big num ${neg?"over":""}">${sinal(k.pode)}</div>
-      <div class="sub">${neg ? (cicloNeg ? "o ciclo está no negativo: já saiu mais do que entrou" : `passou do que dá pra gastar até ${ate}`) : `pode gastar até ${ate}`}</div>
+      ${neg ? `<div class="sub">${cicloNeg ? "o ciclo está no negativo: já saiu mais do que entrou" : `passou do que dá pra gastar até ${ate}`}</div>` : ""}
       <div class="perdia num ${k.porDia<-0.005?"neg":""}">${sinal(k.porDia)} por dia</div></div>
+      ${resgate>=0.01 ? `<div class="aviso">Na conta tem <b>${brl(Math.max(0,k.naMao))}</b>; resgate <b>${brl(resgate)}</b> do porquinho quando precisar.</div>` : ""}
       <div class="bar ${neg?"over":""}"><i style="width:${pct.toFixed(1)}%"></i></div>
       <div class="rows num"><span>Gastei hoje <b>${brl(k.gastosHoje)}</b></span><span>Já gastei na semana <b>${brl(k.gastoSemana)}</b>${k.credSemana>0.005?` <span style="opacity:.8">+ ${brl(k.credSemana)} no crédito</span>`:""}</span></div>
-      <div class="sub small">Recalculado todo dia: o que entra e o que passa se divide pelos dias que faltam.</div>
+      <div class="sub small">Conta: na conta + porquinho − o que falta pras faturas, dividido pelos dias que faltam no ciclo. Recalcula todo dia.</div>
       ${k.metaFat>0.5 && !k.pulada ? `<div class="sub small"><b>${brl(k.separarAgora>=1?k.separarAgora:k.metaFat)}</b> ${k.separarAgora>=1?"vão pro pote das faturas esta semana":"já foram pro pote das faturas esta semana"}.</div>` : ""}
-      ${!k.sugMostrar && k.faltaMao>=1 ? `<div class="sub small">Talvez precise resgatar ${brl(k.faltaMao)} do porquinho até ${ate}.</div>` : ""}
       ${!neg && k.pode>0.005 ? `<div><div class="label" style="margin-bottom:6px">Sugestão por dia${pat.enough?", pelo seu jeito de gastar":""}</div><div class="guide num">${guide.map((g,i)=>`<span class="${i===0?"today":""}">${i===0?"Hoje":DIAS[dow(g.d)]}<b>${brl(g.v)}</b></span>`).join("")}</div></div>` : ""}
     </section>`;
   }
