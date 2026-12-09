@@ -416,6 +416,9 @@ function normalizar(s){ s.tetos=s.tetos||{}; s.fixos=s.fixos||[]; s.pagos=s.pago
   if(s.recorrentes.length && !s.recorrentes.some(x=>"iniciaCiclo" in x)){ const mx=s.recorrentes.reduce((a,b)=>b.valor>a.valor?b:a); s.recorrentes.forEach(x=>x.iniciaCiclo = x===mx); }
   if(!s.ultimoCiclo) s.ultimoCiclo=cycleOf(today(), s.config.diaInicio||5).start;
   s.entradas=(s.entradas||[]).filter(e=>!(e.sobra && !e.ajustado));
+  (s.poteFat.movs||[]).forEach(m=>{ if(/^pag(ou|uei)?_?fatura$/i.test(m.tipo||"")){ m.tipo="pagar"; m.fatura=m.fatura||m.faturaId||m.fatId||m.idFatura; } });
+  (s.faturas||[]).forEach(f=>{ const pg=(s.poteFat.movs||[]).filter(m=>m.tipo==="pagar" && m.fatura===f.id); if(!pg.length) return;
+    const v=pg.reduce((a,m)=>a+m.valor,0); if(!f.pago){ f.pago=true; f.pagoEm=pg[0].data; } f.doCiclo=Math.max(0, Math.round((f.valor-v)*100)/100); });
   return s; }
 function exampleState(){
   const st = freshState(); st.exemplo = true; st.config.guardar = 300; st.config.margem = 100;
@@ -461,7 +464,7 @@ let histCycleOffset = 0;
 let formTipo = "gasto";
 let formOrigem = "proprio";
 let formModo = "um";
-let porqForm = "", pfForm = "", sobraEdit = false, fatModo = "somar";
+let porqForm = "", pfForm = "", sobraEdit = false, fatModo = "somar", fatEscolha = null;
 let editId = null, ajEdit = null, prefill = null, fatCartao = "", verPassadas = false, cartaoNovo = false, ocSeq = 0;
 let poteUI = null; // "form" ao ativar, "desligar" ao desativar
 function inicioSemana(){ const t=today(), seg=addDays(t,-dow(t)), c=cycleOf(t,state.config.diaInicio); return seg<c.start?c.start:seg; }
@@ -596,11 +599,15 @@ function metaFaturas(c, iniSem, fimSem, t){
   const meta=sum(lista, x=>x.parte), sepSemana=sum((state.poteFat.movs||[]).filter(m=>m.tipo!=="pagar" && !m.reemb && m.data>=iniSem && m.data<=t), sv);
   return {metaFat:meta, metaLista:lista, sepSemana, separarAgora:Math.max(0, meta-sepSemana)};
 }
-function pagarFatura(f){
-  const v=r2(alocar().jt[f.id]||0);
+// pagou com o pote: o valor sai do pote direto pra fatura; a conta não muda (se o pote não der, o resto sai da conta)
+function pagarComPote(f){
+  const v=r2(Math.min(f.valor, Math.max(0, saldoPoteFat())));
   if(v>0) state.poteFat.movs.push({id:uid(), data:today(), tipo:"pagar", valor:v, fatura:f.id});
   f.pago=true; f.pagoEm=today(); f.doCiclo=r2(f.valor-v); return v;
 }
+// pagou com a conta: tudo sai da conta; o pote fica como está
+function pagarComConta(f){ f.pago=true; f.pagoEm=today(); f.doCiclo=r2(f.valor); return 0; }
+const pagarFatura = f => saldoPoteFat()>0.005 ? pagarComPote(f) : pagarComConta(f);
 function desfazerPagamento(f){ state.poteFat.movs=state.poteFat.movs.filter(m=>!(m.tipo==="pagar" && m.fatura===f.id)); f.pago=false; delete f.pagoEm; delete f.doCiclo; }
 // compra no crédito: entra nas faturas do cartão, parcela por parcela
 function ymDaCompra(card, data){ let ym=ymSoma(ymDe(data),-1); for(let i=0;i<4;i++){ if(fechDe(card,ym)>data) return ym; ym=ymSoma(ym,1); } return ym; }
@@ -668,10 +675,15 @@ function poteFatHTML(){
     <div class="row"><button class="btn" type="submit">Separei</button><button class="btn ghost" type="button" data-act="pf-nao">Agora não</button></div></form>`;
   else if(k.metaFat>0.5 && k.pulada) h+=`<p class="small" style="margin:0">Você pulou esta semana. O que falta juntar se divide pelas semanas que sobram.</p>`;
   else if(k.metaFat>0.5) h+=`<p class="small" style="margin:0"><b>Separado desta semana.</b> Volta na próxima.</p>`;
-  h+= pfForm ? `<form id="pf-mov" data-tipo="${pfForm}" class="section" novalidate><label for="pfm-valor"><b>${pfForm==="separar"?"Quanto você separou no pote das faturas?":"Quanto você tirou do pote das faturas?"}</b></label>
+  const abertas=(state.faturas||[]).filter(f=>!f.pago).sort((a,b)=>a.venc<b.venc?-1:1);
+  if(pfForm==="pagar") h+= `<form id="pf-pagar" class="section" novalidate><label for="pfp-fat"><b>Qual fatura você pagou com o pote?</b></label>
+      <select id="pfp-fat">${abertas.map(f=>`<option value="${f.id}">${brl(f.valor)} · ${esc(nomeFatura(f))}</option>`).join("")}</select>
+      <span class="hint">O valor sai do pote direto pra fatura. O que está na conta não muda.</span>
+      <div class="row"><button class="btn" type="submit">Paguei</button><button class="btn ghost" type="button" data-act="pf-cancel">Cancelar</button></div></form>`;
+  else h+= pfForm ? `<form id="pf-mov" data-tipo="${pfForm}" class="section" novalidate><label for="pfm-valor"><b>${pfForm==="separar"?"Quanto você separou no pote das faturas?":"Quanto você tirou do pote pra usar na conta?"}</b></label>
       <div class="money"><span>R$</span><input id="pfm-valor" type="text" inputmode="decimal" placeholder="0,00" autocomplete="off"></div><div id="pfm-err" class="err" hidden></div>
       <div class="row"><button class="btn" type="submit">Salvar</button><button class="btn ghost" type="button" data-act="pf-cancel">Cancelar</button></div></form>`
-    : `<div class="row"><button type="button" class="btn ghost sm" data-act="pf-s">Separei no pote</button><button type="button" class="btn ghost sm" data-act="pf-t">Tirei do pote</button></div>`;
+    : `<div class="row" style="flex-wrap:wrap">${abertas.length && saldo>0.005?`<button type="button" class="btn sm" data-act="pf-p">Paguei fatura com o pote</button>`:""}<button type="button" class="btn ghost sm" data-act="pf-s">Separei no pote</button><button type="button" class="btn ghost sm" data-act="pf-t">Tirei pra gastar</button></div>`;
   return h+`<span class="hint">Guarde aqui o dinheiro das faturas. Não é gasto: só muda de lugar.</span></div>`;
 }
 // limite do crédito por mês, em reais: % das entradas que se repetem
@@ -986,7 +998,7 @@ function caixaAte(fim){
   const E=sum(state.entradas.filter(e=>!e.reemb && !(e.sobra && !e.ajustado) && ok(e.data)), e=>e.valor);
   const G=sum(gastosDia().filter(g=>contaNoEnvelope(g) && ok(g.data)), g=>g.valor);
   const S=sum((state.poteFat.movs||[]).filter(m=>m.tipo!=="pagar" && !m.reemb && ok(m.data)), sv);
-  const P=sum((state.faturas||[]).filter(f=>f.pago && ok(f.venc)), f=>f.doCiclo!=null?f.doCiclo:f.valor);
+  const P=sum((state.faturas||[]).filter(f=>f.pago && ok(f.pagoEm||f.venc)), f=>f.doCiclo!=null?f.doCiclo:f.valor);
   return E-G-S-P;
 }
 // o que veio do ciclo passado (na mão, sem o porquinho); zero se você lançou a sobra à mão neste ciclo
@@ -1211,7 +1223,7 @@ function linhaFatura(f, c){
     : `<small class="muted">Sai do dinheiro do ciclo que começa em ${ddmm(due.start)}</small>`;
   return `<div class="fat-item"><div class="fat-l1"><span class="fn">${f.pago?"✓ ":""}${nomeFaturaHTML(f)}</span><b class="num">${brl(f.valor)}</b></div>
     <small class="${cl}">${st}</small>${junta}
-    <div class="row" style="gap:8px">${f.pago?`<button type="button" class="lnk" data-fatdesf="${f.id}">desfazer pagamento</button>`:`<button type="button" class="btn sm fat-btn" data-fatpagar="${f.id}">Paguei</button>`}<button type="button" class="lnk" data-edit="fatura:${f.id}" aria-label="Editar ${esc(nomeFatura(f))}">editar</button></div></div>`;
+    <div class="row" style="gap:8px">${f.pago?`<button type="button" class="lnk" data-fatdesf="${f.id}">desfazer pagamento</button>`:(fatEscolha===f.id ? `<span class="small" style="width:100%"><b>Pagou com o quê?</b></span><button type="button" class="btn sm" data-fatpote="${f.id}">Com o pote (${brl(saldoPoteFat())})</button><button type="button" class="btn ghost sm" data-fatconta="${f.id}">Com a conta</button><button type="button" class="lnk" data-act="fat-esc-x">cancelar</button>` : `<button type="button" class="btn sm fat-btn" data-fatpagar="${f.id}">Paguei</button>`)}<button type="button" class="lnk" data-edit="fatura:${f.id}" aria-label="Editar ${esc(nomeFatura(f))}">editar</button></div></div>`;
 }
 /* ---------- edição ---------- */
 const donosLista = () => state.gastos.filter(x=>x.dono).map(x=>({nome:x.dono, data:x.data})).concat(Object.keys(state.tetos||{}).map(k=>({nome:k, data:""})));
@@ -1647,7 +1659,12 @@ app.addEventListener("click",e=>{
   if(b.dataset.fatmodo){ const v=document.getElementById("ft-valor"), keep=v?v.value:""; fatModo=b.dataset.fatmodo; render(); const v2=document.getElementById("ft-valor"); if(v2){ v2.value=keep; updSomaPrev(); } return; }
   if(b.dataset.fatcartao){ const v=document.getElementById("ft-valor"), keep=v?v.value:""; fatCartao=b.dataset.fatcartao; render(); const v2=document.getElementById("ft-valor"); if(v2) v2.value=keep; return; }
   if(b.dataset.temcartao){ b.parentElement.querySelectorAll("button").forEach(x=>x.setAttribute("aria-pressed", String(x===b))); document.getElementById("o-cartoes").hidden = b.dataset.temcartao!=="sim"; return; }
-  if(b.dataset.fatpagar){ const f=state.faturas.find(x=>x.id===b.dataset.fatpagar); if(f){ const v=pagarFatura(f); save(); render(); toast(v>0?`Fatura paga. ${brl(v)} saíram do pote das faturas`:"Fatura marcada como paga"); } return; }
+  if(b.dataset.fatpagar){ const f=state.faturas.find(x=>x.id===b.dataset.fatpagar); if(!f) return;
+    if(saldoPoteFat()>0.005){ fatEscolha=f.id; render(); return; }
+    pagarComConta(f); save(); render(); toast("Fatura paga com a conta"); return; }
+  if(b.dataset.fatpote || b.dataset.fatconta){ const id=b.dataset.fatpote||b.dataset.fatconta, f=state.faturas.find(x=>x.id===id); fatEscolha=null; if(!f) return;
+    leaveExample(); const v=b.dataset.fatpote?pagarComPote(f):pagarComConta(f); save(); render();
+    toast(b.dataset.fatpote ? (f.doCiclo>0.005?`Fatura paga: ${brl(v)} do pote e ${brl(f.doCiclo)} da conta`:`Fatura paga com o pote: ${brl(v)} saíram do pote`) : "Fatura paga com a conta"); return; }
   if(b.dataset.fatdesf){ const f=state.faturas.find(x=>x.id===b.dataset.fatdesf); if(f){ desfazerPagamento(f); save(); render(); toast("Pagamento desfeito"); } return; }
   if(b.dataset.pfDel){ if(!b.classList.contains("confirm")){ b.classList.add("confirm"); b.textContent="Confirmar"; return; }
     state.poteFat.movs=state.poteFat.movs.filter(m=>m.id!==b.dataset.pfDel); save(); render(); toast("Removido do pote das faturas"); return; }
@@ -1684,6 +1701,8 @@ app.addEventListener("click",e=>{
   else if(a==="porq-g" || a==="porq-r"){ porqForm = a==="porq-g"?"guardar":"resgatar"; render(); const i=document.getElementById("pm-valor"); if(i) i.focus(); }
   else if(a==="pf-s" || a==="pf-t"){ pfForm = a==="pf-s"?"separar":"tirar"; render(); const i=document.getElementById("pfm-valor"); if(i) i.focus(); }
   else if(a==="pf-cancel"){ pfForm=""; render(); }
+  else if(a==="pf-p"){ pfForm="pagar"; render(); }
+  else if(a==="fat-esc-x"){ fatEscolha=null; render(); }
   else if(a==="pf-nao"){ state.poteFat.pulada=calcDia().iniSem; save(); render(); toast("Tudo bem. O valor se divide pelas próximas semanas."); }
   else if(a==="porq-cancel"){ porqForm=""; render(); }
   else if(a==="porq-nao"){ const k=calcDia(); state.porquinho.dispensa={semana:k.iniSem, dif:k.dif}; save(); render(); toast("Tudo bem. A sugestão volta se o dinheiro mudar ou na semana que vem."); }
@@ -1856,6 +1875,11 @@ app.addEventListener("submit",e=>{
     if(tipo==="tirar" && v>saldoPoteFat()+0.005) return erro(`No pote das faturas só tem ${brl(saldoPoteFat())}.`);
     leaveExample(); state.poteFat.movs.push({id:uid(), data:today(), tipo, valor:r2(v)});
     pfForm=""; save(); render(); toast(tipo==="separar"?`Separado: ${brl(v)} no pote das faturas`:`Tirado: ${brl(v)} do pote das faturas`);
+  }
+  else if(f.id==="pf-pagar"){
+    const fa=state.faturas.find(x=>x.id===document.getElementById("pfp-fat").value); if(!fa) return;
+    leaveExample(); const v=pagarComPote(fa); pfForm=""; save(); render();
+    toast(fa.doCiclo>0.005?`Fatura paga: ${brl(v)} do pote e ${brl(fa.doCiclo)} da conta`:`Fatura paga com o pote: ${brl(v)} saíram do pote`);
   }
   else if(f.id==="sobra-aj"){
     const v=parseMoney(document.getElementById("sb-valor").value.replace("−","-")), ini=f.dataset.ini, pq=porqAte(addDays(ini,-1));
