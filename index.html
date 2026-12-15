@@ -605,22 +605,18 @@ function proxEntrada(t){
   if(d<=t || caiu(d)){ m++; d=em(y,m); if(caiu(d)){ m++; d=em(y,m); } }
   return {data:d, depois:em(y,m+1), anterior:em(y,m-1), valor:pr.valor, r:pr};
 }
-// pote das faturas: meta = % das faturas do próximo ciclo; nunca tira o mínimo pra viver até a próxima entrada
+// pote das faturas: quanto dá pra guardar já, olhando todo o dinheiro livre (na mão + porquinho), sem passar do mínimo pra viver
 function metaFaturas(c, iniSem, fimSem, t, caixa){
   const P=proxEntrada(t); if(!P) return metaFaturasJanela(c, iniSem, fimSem, t);
-  const cfg=state.config, pct=cfg.potePct>0?cfg.potePct:45, minDia=cfg.minDia>=0&&cfg.minDia!=null?cfg.minDia:10;
+  const cfg=state.config, pct=cfg.potePct>0?cfg.potePct:45, minDia=cfg.minDia!=null&&cfg.minDia>=0?cfg.minDia:10;
   const abertas=(state.faturas||[]).filter(f=>!f.pago), prox=abertas.filter(f=>f.venc>=P.data && f.venc<P.depois).sort((a,b)=>a.venc<b.venc?-1:1);
   const fats=r2(sum(prox, f=>f.valor)), meta=r2(fats*pct/100);
-  // tudo calculado como no começo da semana, pra o que você já separou nesta semana não mudar a conta
-  const sepSemana=r2(sum((state.poteFat.movs||[]).filter(m=>m.tipo!=="pagar" && !m.reemb && m.data>=iniSem && m.data<=t), sv));
-  const antes=sum(abertas.filter(f=>f.venc<P.data), f=>f.valor), noPote=r2(Math.max(0, saldoPoteFat()-antes)-sepSemana);
-  const dias=daysIncl(t, addDays(P.data,-1)), seguro=r2(Math.max(0, caixa+sepSemana-minDia*dias));
-  const total=r2(Math.max(0, Math.min(meta-noPote, seguro))), semanas=weeksOf({start:iniSem, end:addDays(P.data,-1)}).length||1;
-  const porSemana=Math.ceil(total/semanas*100)/100, ultima=r2(total-porSemana*(semanas-1));
-  const meta1 = semanas===1 ? total : porSemana, separarAgora=Math.max(0, r2(meta1-sepSemana));
+  const antes=sum(abertas.filter(f=>f.venc<P.data), f=>f.valor), noPote=r2(Math.max(0, saldoPoteFat()-antes));
+  const dias=daysIncl(t, addDays(P.data,-1)), minimo=r2(minDia*dias), livreTotal=r2(caixa);
+  const total=r2(Math.max(0, Math.min(meta-noPote, livreTotal-minimo)));
   const resto=r2(Math.max(0, meta-noPote-total)), levam=r2(Math.max(0, fats-Math.min(fats, noPote+total)));
-  return {metaFat:meta1, metaLista:prox.map(f=>({f})), sepSemana, separarAgora,
-    prev:{data:P.data, entra:P.valor, fats, pct, meta, noPote, seguro, total, porSemana, ultima, semanas, dias, minDia, resto, levam, sobra:r2(P.valor-levam)}};
+  return {metaFat:0, metaLista:prox.map(f=>({f})), sepSemana:0, separarAgora:total,
+    prev:{data:P.data, entra:P.valor, fats, pct, meta, noPote, livreTotal, minimo, dias, minDia, total, resto, levam, sobra:r2(P.valor-levam)}};
 }
 function metaFaturasJanela(c, iniSem, fimSem, t){
   const al=alocar(iniSem), fats=(state.faturas||[]).filter(f=>!f.pago && temPlano(f) && janelaFatura(f).win.start===c.start);
@@ -699,11 +695,18 @@ function poteFatHTML(){
   const k=calcDia(), saldo=saldoPoteFat(), nomes=k.metaLista.map(x=>esc(nomeFatura(x.f))).join(" e ");
   let h=`<div class="pf-box"><div class="row" style="justify-content:space-between"><span class="label">Pote das faturas</span><b class="num">${brl(saldo)}</b></div>`;
   const P=k.prev;
-  if(P && P.fats>0.005) h+=`<div class="small" style="display:flex;flex-direction:column;gap:4px">
-      <span>Meta: <b>${brl(P.meta)}</b> (${P.pct}% das faturas do próximo ciclo, ${brl(P.fats)})</span>
-      <span>Dá pra separar sem te apertar: <b>${brl(P.total)}</b>${P.total>0.005?` (${brl(P.porSemana)} por semana${P.semanas>1?`, ${P.semanas} semanas`:""})`:""}</span>
-      ${P.resto>0.005?`<span>O resto (<b>${brl(P.resto)}</b>) a bolsa de ${ddmm(P.data)} cobre.</span>`:""}
-      <span class="hint">Sempre ficam pelo menos ${brl(P.minDia)} por dia até ${ddmm(P.data)} na mão e no porquinho.</span></div>`;
+  if(P && P.fats>0.005){
+    h += P.total>=0.01 ? `<div><div class="label">Pode guardar já</div><div class="porq-big num">${brl(P.total)}</div></div>
+      <form id="pf-sug" class="section" novalidate><div class="money"><span>R$</span><input id="pfs-valor" type="text" inputmode="decimal" value="${P.total.toFixed(2).replace(".",",")}" aria-label="Valor"></div><div id="pfs-err" class="err" hidden></div>
+      <div class="row"><button class="btn" type="submit">Guardei</button></div></form>`
+      : P.meta-P.noPote>0.005 ? `<p class="small" style="margin:0"><b>Agora não dá sem te apertar;</b> a bolsa de ${ddmm(P.data)} cobre.</p>`
+      : `<p class="small" style="margin:0"><b>Meta do pote batida.</b></p>`;
+    h += `<div class="small muted" style="display:flex;flex-direction:column;gap:3px">
+      <span>Meta: ${brl(P.meta)} (${P.pct}% das faturas) · no pote: ${brl(P.noPote)}</span>
+      ${P.total>=0.01 && P.resto>0.005?`<span>O resto (${brl(P.resto)}) a bolsa de ${ddmm(P.data)} cobre.</span>`:""}
+      <span>Dia ${ddmm(P.data)} entra ${brl(P.entra)}; faturas levam ${brl(P.levam)}; sobra <b class="${P.sobra<0?"neg":""}">${brl(P.sobra)}</b> pro mês.</span>
+      <span>Sempre ficam pelo menos ${brl(P.minDia)} por dia até ${ddmm(P.data)} (${brl(P.minimo)}) na mão e no porquinho.</span></div>`;
+  }
   if(k.metaFat>0.5 && !k.pulada && k.separarAgora>=1) h+=`<div class="porq-big">Separar ${brl(k.separarAgora)} esta semana</div>
     ${P?"":`<p class="small" style="margin:0">Pra ${nomes}. Separar tira da mão e põe no pote.</p>`}
     <form id="pf-sug" class="section" novalidate><div class="money"><span>R$</span><input id="pfs-valor" type="text" inputmode="decimal" value="${k.separarAgora.toFixed(2).replace(".",",")}" aria-label="Valor"></div><div id="pfs-err" class="err" hidden></div>
@@ -719,7 +722,6 @@ function poteFatHTML(){
       <div class="money"><span>R$</span><input id="pfm-valor" type="text" inputmode="decimal" placeholder="0,00" autocomplete="off"></div><div id="pfm-err" class="err" hidden></div>
       <div class="row"><button class="btn" type="submit">Salvar</button><button class="btn ghost" type="button" data-act="pf-cancel">Cancelar</button></div></form>`
     : `<div class="row" style="flex-wrap:wrap">${abertas.length && saldo>0.005?`<button type="button" class="btn sm" data-act="pf-p">Paguei fatura com o pote</button>`:""}<button type="button" class="btn ghost sm" data-act="pf-s">Separei no pote</button><button type="button" class="btn ghost sm" data-act="pf-t">Tirei pra gastar</button></div>`;
-  if(k.prev && k.prev.fats>0.005) h+=`<div class="sug small" style="padding:10px 12px">No dia <b>${ddmm(k.prev.data)}</b> entra <b>${brl(k.prev.entra)}</b>; as faturas levam <b>${brl(k.prev.levam)}</b> (${brl(P.fats)} − ${brl(Math.min(P.fats,P.noPote+P.total))} do pote); sobra <b class="${k.prev.sobra<0?"neg":""}">${brl(k.prev.sobra)}</b> pro mês.</div>`;
   return h+`<span class="hint">Guarde aqui o dinheiro das faturas. Não é gasto: só muda de lugar.</span></div>`;
 }
 // limite do crédito por mês, em reais: % das entradas que se repetem
