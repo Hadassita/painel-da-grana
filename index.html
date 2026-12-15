@@ -507,7 +507,7 @@ function calcDia(){
   const dom=addDays(t,6-dow(t)), fimSem=dom<c.end?dom:c.end, diasSem=daysIncl(t,fimSem);
   const cent=v=>Math.round(v*100+(v>=0?1e-7:-1e-7))/100, pode = cent(livre>=0 ? Math.min(livre, porDia*diasSem) : porDia*diasSem);
   const seg=addDays(t,-dow(t)), iniSem=seg>c.start?seg:c.start, gastoSemana=sum(gs.filter(g=>g.data>=iniSem && g.data<=t), g=>g.valor);
-  const pulada=state.poteFat.pulada===iniSem, sug=metaFaturas(c,iniSem,fimSem,t,pode), pf=poteFatDia(c,t);
+  const pulada=state.poteFat.pulada===iniSem, sug=metaFaturas(c,iniSem,fimSem,t,naMaoFlux), pf=poteFatDia(c,t);
   const weeks=weeksOf(c).map(w=>({...w, gasto:sum(gs.filter(g=>g.data>=w.ini && g.data<=w.fim), g=>g.valor), atual:t>=w.ini && t<=w.fim, passada:w.fim<t, previsto:porDia*w.dias}));
   const cr=gastosDia().filter(g=>g.origem==="cartao" && g.data>=c.start && g.data<=c.end);
   return {c, t, E:E+Math.max(0, sob.manual?sob.manual.valor:(sob.total||0)), entrou:E, sob, guardar, margem, fixos, faturas, falta, potefat, naMaoFlux, livre, pote, gastosAntes, gastosHoje, resto:livre, dias, porDia, fimSem, diasSem, pode, iniSem, gastoSemana, weeks, pf, pulada, reservaHoje:0, ...sug,
@@ -605,22 +605,22 @@ function proxEntrada(t){
   if(d<=t || caiu(d)){ m++; d=em(y,m); if(caiu(d)){ m++; d=em(y,m); } }
   return {data:d, depois:em(y,m+1), anterior:em(y,m-1), valor:pr.valor, r:pr};
 }
-// sugestão da semana: a entrada paga as faturas até o limite do crédito; o pote só junta o que passa disso
-function metaFaturas(c, iniSem, fimSem, t, pode){
+// pote das faturas: meta = % das faturas do próximo ciclo; nunca tira o mínimo pra viver até a próxima entrada
+function metaFaturas(c, iniSem, fimSem, t, caixa){
   const P=proxEntrada(t); if(!P) return metaFaturasJanela(c, iniSem, fimSem, t);
+  const cfg=state.config, pct=cfg.potePct>0?cfg.potePct:45, minDia=cfg.minDia>=0&&cfg.minDia!=null?cfg.minDia:10;
   const abertas=(state.faturas||[]).filter(f=>!f.pago), prox=abertas.filter(f=>f.venc>=P.data && f.venc<P.depois).sort((a,b)=>a.venc<b.venc?-1:1);
-  const fatsProx=sum(prox, f=>f.valor), lim=limiteMes().lim, excesso=r2(fatsProx-lim);
-  const sepSemana=sum((state.poteFat.movs||[]).filter(m=>m.tipo!=="pagar" && !m.reemb && m.data>=iniSem && m.data<=t), sv);
-  const antes=sum(abertas.filter(f=>f.venc<P.data), f=>f.valor), poteLivre=Math.max(0, saldoPoteFat()-antes);
-  const semanas=weeksOf({start:iniSem, end:addDays(P.data,-1)}).length||1;
-  const puladas=(state.poteFat.puladas||[]).filter(w=>w<iniSem && w>=P.anterior).length;
-  const falta=Math.max(0, excesso-(poteLivre-sepSemana));
-  const porSemana=falta/(semanas+puladas), teto=0.2*Math.max(0, pode+sepSemana);
-  const meta = excesso>0.005 ? r2(Math.min(porSemana, teto)) : 0;
-  const separarAgora=Math.max(0, r2(meta-sepSemana));
-  const junta=Math.min(fatsProx, poteLivre+separarAgora+meta*(semanas-1)), levam=r2(Math.max(0, fatsProx-junta));
-  return {metaFat:meta, metaLista:prox.map(f=>({f})), sepSemana, separarAgora,
-    prev:{data:P.data, entra:P.valor, fats:fatsProx, lim, excesso, levam, sobra:r2(P.valor-levam), semanas, porSemana:r2(porSemana), teto:r2(teto)}};
+  const fats=r2(sum(prox, f=>f.valor)), meta=r2(fats*pct/100);
+  // tudo calculado como no começo da semana, pra o que você já separou nesta semana não mudar a conta
+  const sepSemana=r2(sum((state.poteFat.movs||[]).filter(m=>m.tipo!=="pagar" && !m.reemb && m.data>=iniSem && m.data<=t), sv));
+  const antes=sum(abertas.filter(f=>f.venc<P.data), f=>f.valor), noPote=r2(Math.max(0, saldoPoteFat()-antes)-sepSemana);
+  const dias=daysIncl(t, addDays(P.data,-1)), seguro=r2(Math.max(0, caixa+sepSemana-minDia*dias));
+  const total=r2(Math.max(0, Math.min(meta-noPote, seguro))), semanas=weeksOf({start:iniSem, end:addDays(P.data,-1)}).length||1;
+  const porSemana=Math.ceil(total/semanas*100)/100, ultima=r2(total-porSemana*(semanas-1));
+  const meta1 = semanas===1 ? total : porSemana, separarAgora=Math.max(0, r2(meta1-sepSemana));
+  const resto=r2(Math.max(0, meta-noPote-total)), levam=r2(Math.max(0, fats-Math.min(fats, noPote+total)));
+  return {metaFat:meta1, metaLista:prox.map(f=>({f})), sepSemana, separarAgora,
+    prev:{data:P.data, entra:P.valor, fats, pct, meta, noPote, seguro, total, porSemana, ultima, semanas, dias, minDia, resto, levam, sobra:r2(P.valor-levam)}};
 }
 function metaFaturasJanela(c, iniSem, fimSem, t){
   const al=alocar(iniSem), fats=(state.faturas||[]).filter(f=>!f.pago && temPlano(f) && janelaFatura(f).win.start===c.start);
@@ -698,11 +698,17 @@ function limiteHTML(){
 function poteFatHTML(){
   const k=calcDia(), saldo=saldoPoteFat(), nomes=k.metaLista.map(x=>esc(nomeFatura(x.f))).join(" e ");
   let h=`<div class="pf-box"><div class="row" style="justify-content:space-between"><span class="label">Pote das faturas</span><b class="num">${brl(saldo)}</b></div>`;
+  const P=k.prev;
+  if(P && P.fats>0.005) h+=`<div class="small" style="display:flex;flex-direction:column;gap:4px">
+      <span>Meta: <b>${brl(P.meta)}</b> (${P.pct}% das faturas do próximo ciclo, ${brl(P.fats)})</span>
+      <span>Dá pra separar sem te apertar: <b>${brl(P.total)}</b>${P.total>0.005?` (${brl(P.porSemana)} por semana${P.semanas>1?`, ${P.semanas} semanas`:""})`:""}</span>
+      ${P.resto>0.005?`<span>O resto (<b>${brl(P.resto)}</b>) a bolsa de ${ddmm(P.data)} cobre.</span>`:""}
+      <span class="hint">Sempre ficam pelo menos ${brl(P.minDia)} por dia até ${ddmm(P.data)} na mão e no porquinho.</span></div>`;
   if(k.metaFat>0.5 && !k.pulada && k.separarAgora>=1) h+=`<div class="porq-big">Separar ${brl(k.separarAgora)} esta semana</div>
-    <p class="small" style="margin:0">${k.prev?`A bolsa paga as faturas até o seu limite de crédito (${brl(k.prev.lim)}). O pote junta só o que passa disso (${brl(k.prev.excesso)}), no máximo 20% do seu dinheiro da semana.`:`Pra ${nomes}. Separar tira da mão e põe no pote.`}</p>
+    ${P?"":`<p class="small" style="margin:0">Pra ${nomes}. Separar tira da mão e põe no pote.</p>`}
     <form id="pf-sug" class="section" novalidate><div class="money"><span>R$</span><input id="pfs-valor" type="text" inputmode="decimal" value="${k.separarAgora.toFixed(2).replace(".",",")}" aria-label="Valor"></div><div id="pfs-err" class="err" hidden></div>
     <div class="row"><button class="btn" type="submit">Separei</button><button class="btn ghost" type="button" data-act="pf-nao">Agora não</button></div></form>`;
-  else if(k.metaFat>0.5 && k.pulada) h+=`<p class="small" style="margin:0">Você pulou esta semana. Na próxima, a sugestão volta ao valor normal, sem somar esta.</p>`;
+  else if(k.metaFat>0.5 && k.pulada) h+=`<p class="small" style="margin:0">Você pulou esta semana. Na próxima, a conta é refeita do zero.</p>`;
   else if(k.metaFat>0.5) h+=`<p class="small" style="margin:0"><b>Separado desta semana.</b> Volta na próxima.</p>`;
   const abertas=(state.faturas||[]).filter(f=>!f.pago).sort((a,b)=>a.venc<b.venc?-1:1);
   if(pfForm==="pagar") h+= `<form id="pf-pagar" class="section" novalidate><label for="pfp-fat"><b>Qual fatura você pagou com o pote?</b></label>
@@ -713,7 +719,7 @@ function poteFatHTML(){
       <div class="money"><span>R$</span><input id="pfm-valor" type="text" inputmode="decimal" placeholder="0,00" autocomplete="off"></div><div id="pfm-err" class="err" hidden></div>
       <div class="row"><button class="btn" type="submit">Salvar</button><button class="btn ghost" type="button" data-act="pf-cancel">Cancelar</button></div></form>`
     : `<div class="row" style="flex-wrap:wrap">${abertas.length && saldo>0.005?`<button type="button" class="btn sm" data-act="pf-p">Paguei fatura com o pote</button>`:""}<button type="button" class="btn ghost sm" data-act="pf-s">Separei no pote</button><button type="button" class="btn ghost sm" data-act="pf-t">Tirei pra gastar</button></div>`;
-  if(k.prev && k.prev.fats>0.005) h+=`<div class="sug small" style="padding:10px 12px">No dia <b>${ddmm(k.prev.data)}</b> entra <b>${brl(k.prev.entra)}</b>; as faturas levam <b>${brl(k.prev.levam)}</b> (já descontando o que vai estar no pote); sobra <b class="${k.prev.sobra<0?"neg":""}">${brl(k.prev.sobra)}</b> pro mês.</div>`;
+  if(k.prev && k.prev.fats>0.005) h+=`<div class="sug small" style="padding:10px 12px">No dia <b>${ddmm(k.prev.data)}</b> entra <b>${brl(k.prev.entra)}</b>; as faturas levam <b>${brl(k.prev.levam)}</b> (${brl(P.fats)} − ${brl(Math.min(P.fats,P.noPote+P.total))} do pote); sobra <b class="${k.prev.sobra<0?"neg":""}">${brl(k.prev.sobra)}</b> pro mês.</div>`;
   return h+`<span class="hint">Guarde aqui o dinheiro das faturas. Não é gasto: só muda de lugar.</span></div>`;
 }
 // limite do crédito por mês, em reais: % das entradas que se repetem
@@ -1460,6 +1466,8 @@ function renderAjustes(){
       <div class="field"><label for="c-dia">Dia em que o dinheiro entra</label><select id="c-dia">${Array.from({length:28},(_,i)=>i+1).map(n=>`<option value="${n}" ${n===cfg.diaInicio?"selected":""}>Dia ${n}</option>`).join("")}</select><span class="hint">O ciclo é o seu mês do dinheiro: começa no dia em que o dinheiro cai e vai até a véspera desse dia no mês seguinte. Exemplo: se cai no dia 5, o ciclo vai de 5/11 a 4/12.</span></div>
       <div class="field"><label for="c-guardar">Quanto guardar por ciclo</label><div class="money"><span>R$</span><input id="c-guardar" type="text" inputmode="decimal" value="${(cfg.guardar||0).toFixed(2).replace(".",",")}"></div><span class="hint">É o que você separa para juntar, como uma poupança ou um porquinho. Esse valor não entra nas semanas. Pode ser zero.</span></div>
       <div class="field"><label for="c-limpct">Limite seguro no crédito, em %</label><input id="c-limpct" type="number" min="1" max="100" step="1" value="${state.config.limitePct>0?state.config.limitePct:40}"><span class="hint">Quanto do que entra todo ciclo pode ir pro crédito. Começa em 40%. Hoje dá ${brl(limiteMes().lim)} por mês.</span></div>
+      <div class="field"><label for="c-potepct">Meta do pote das faturas, em %</label><input id="c-potepct" type="number" min="1" max="100" step="1" value="${state.config.potePct>0?state.config.potePct:45}"><span class="hint">Quanto das faturas do próximo ciclo o app tenta juntar antes da bolsa. Começa em 45%.</span></div>
+      <div class="field"><label for="c-mindia">Mínimo pra viver por dia</label><div class="money"><span>R$</span><input id="c-mindia" type="text" inputmode="decimal" value="${(state.config.minDia!=null?state.config.minDia:10).toFixed(2).replace(".",",")}"></div><span class="hint">O pote nunca pede pra separar se isso deixar menos que esse valor por dia até a próxima entrada.</span></div>
       <div class="field"><label for="c-margem">Reserva para imprevistos</label><div class="money"><span>R$</span><input id="c-margem" type="text" inputmode="decimal" value="${(cfg.margem||0).toFixed(2).replace(".",",")}"></div><span class="hint">Reserva é um dinheiro separado que você só usa se acontecer algo fora do plano, como remédio, conserto ou uma passagem de última hora. Também não entra nas semanas. Pode ser zero.</span></div>
       <button class="btn" type="submit">Salvar ajustes</button>
     </div>
@@ -1733,7 +1741,7 @@ app.addEventListener("click",e=>{
   else if(a==="pf-cancel"){ pfForm=""; render(); }
   else if(a==="pf-p"){ pfForm="pagar"; render(); }
   else if(a==="fat-esc-x"){ fatEscolha=null; render(); }
-  else if(a==="pf-nao"){ const w=calcDia().iniSem; state.poteFat.pulada=w; state.poteFat.puladas=[...new Set([...(state.poteFat.puladas||[]), w])]; save(); render(); toast("Tudo bem. Na semana que vem a sugestão volta ao normal, sem somar esta."); }
+  else if(a==="pf-nao"){ const w=calcDia().iniSem; state.poteFat.pulada=w; state.poteFat.puladas=[...new Set([...(state.poteFat.puladas||[]), w])]; save(); render(); toast("Tudo bem. Na semana que vem a conta é refeita do zero."); }
   else if(a==="porq-cancel"){ porqForm=""; render(); }
   else if(a==="porq-nao"){ const k=calcDia(); state.porquinho.dispensa={semana:k.iniSem, dif:k.dif}; save(); render(); toast("Tudo bem. A sugestão volta se o dinheiro mudar ou na semana que vem."); }
   else if(a==="ver-passadas"){ verPassadas=!verPassadas; render(); }
@@ -1903,8 +1911,12 @@ app.addEventListener("submit",e=>{
     const erro=m=>{ err.textContent=m; err.hidden=false; };
     if(!(v>0)) return erro("Digite um valor maior que zero.");
     if(tipo==="tirar" && v>saldoPoteFat()+0.005) return erro(`No pote das faturas só tem ${brl(saldoPoteFat())}.`);
-    leaveExample(); state.poteFat.movs.push({id:uid(), data:today(), tipo, valor:r2(v)});
-    pfForm=""; save(); render(); toast(tipo==="separar"?`Separado: ${brl(v)} no pote das faturas`:`Tirado: ${brl(v)} do pote das faturas`);
+    leaveExample();
+    // se na mão não tem tudo, o resto sai do porquinho (no banco é de uma caixinha pra outra)
+    const kk=calcDia(), doPorq = tipo==="separar" ? r2(Math.min(kk.porq, Math.max(0, v-Math.max(0,kk.naMao)))) : 0;
+    if(doPorq>0.005) movPorq("resgatar", doPorq);
+    state.poteFat.movs.push({id:uid(), data:today(), tipo, valor:r2(v)});
+    pfForm=""; save(); render(); toast(tipo==="separar" ? (doPorq>0.005?`Separado: ${brl(v)} no pote (${brl(doPorq)} saíram do porquinho)`:`Separado: ${brl(v)} no pote das faturas`) : `Tirado: ${brl(v)} do pote das faturas`);
   }
   else if(f.id==="pf-pagar"){
     const fa=state.faturas.find(x=>x.id===document.getElementById("pfp-fat").value); if(!fa) return;
@@ -2001,6 +2013,8 @@ app.addEventListener("submit",e=>{
     state.config.guardar= g>=0 ? g : 0;
     state.config.margem= m>=0 ? m : 0;
     const lp=Number(document.getElementById("c-limpct").value); state.config.limitePct = lp>0 && lp<=100 ? lp : 40;
+    const pp=Number(document.getElementById("c-potepct").value); state.config.potePct = pp>0 && pp<=100 ? pp : 45;
+    const md=parseMoney(document.getElementById("c-mindia").value); state.config.minDia = md>=0 ? r2(md) : 10;
     save(); render(); toast("Ajustes salvos");
   }
   else if(f.id==="fixo"){
