@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Painel da Grana</title>
 <meta name="description" content="Organize o dinheiro do mês por semana: quanto ainda dá pra gastar até domingo.">
-<meta name="theme-color" media="(prefers-color-scheme: light)" content="#EDF0E4">
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#F3F1E8">
 <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#10140B">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/png" href="icons/favicon.png">
@@ -19,18 +19,19 @@
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=Inter:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500;600&family=IBM+Plex+Sans+Condensed:wght@600;700&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap">
 <style>
 /* Cores: verde militar com dourado de moeda. Layout: app de celular numa coluna; o envelope da semana no topo, semanas do ciclo como cartões, navegação fixa embaixo */
 :root{
-  --bg:#EDF0E4; --surface:#FBFCF6; --ink:#1B2014; --muted:#5B634D; --line:#D3D9C2; --chip:#E1E7CF;
+  --bg:#F3F1E8; --surface:#FBFAF5; --ink:#1A1D14; --muted:#5E604F; --line:#D9D5C4; --chip:#E7E4D6;
   --mil:#56653A; --mil-2:#67784A; --on-mil:#FFFFFF; --on-mil-muted:#D6DFBF;
   --accent:#F4C542; --accent-ink:#2A2100;
   --ok:#1D6B45; --ok-bg:#D9EFDF; --warn:#946000; --warn-bg:#FAEBC8; --bad:#B4382C; --bad-bg:#F7DDD8;
   --pote:#8A4677; --pote-bg:#F3E6EF; --on-pote:#FFFFFF; --knob:#FFFFFF;
-  --f-display:"Bricolage Grotesque","Inter",system-ui,sans-serif;
-  --f-body:"Inter",system-ui,-apple-system,"Segoe UI",sans-serif;
-  --r:16px;
+  --f-display:"IBM Plex Sans Condensed","IBM Plex Sans",system-ui,sans-serif;
+  --f-body:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --f-mono:"IBM Plex Mono",ui-monospace,Menlo,monospace;
+  --r:6px;
 }
 @media (prefers-color-scheme: dark){ :root:not([data-theme="light"]){
   --bg:#10140B; --surface:#192012; --ink:#ECF0E1; --muted:#A3AC90; --line:#2B3320; --chip:#232B18;
@@ -52,8 +53,8 @@
 body{background:var(--bg);color:var(--ink);font-family:var(--f-body);font-size:15px;line-height:1.45;-webkit-font-smoothing:antialiased}
 .wrap{max-width:520px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:18px calc(96px + env(safe-area-inset-bottom,0px));display:flex;flex-direction:column;gap:18px}
 h1,h2,h3{font-family:var(--f-display);margin:0;text-wrap:balance;letter-spacing:-.01em}
-h1{font-size:22px;font-weight:800}
-h2{font-size:17px;font-weight:600}
+h1{font-size:23px;font-weight:700}
+h2{font-size:18px;font-weight:600}
 .num{font-variant-numeric:tabular-nums}
 .muted{color:var(--muted)}
 .small{font-size:13px}
@@ -367,10 +368,30 @@ details.info>p{margin:0;font-size:13px;color:var(--muted);line-height:1.5}
 .porq-linha b{font-size:17px}
 html{scroll-padding-bottom:110px}
 @media (min-width:700px){
-  .tabs{left:50%;right:auto;bottom:16px;transform:translateX(-50%);width:min(560px,calc(100% - 32px));border:1px solid var(--line);border-radius:20px;box-shadow:0 8px 28px rgba(27,32,20,.14);padding:8px}
+  .tabs{left:50%;right:auto;bottom:16px;transform:translateX(-50%);width:min(560px,calc(100% - 32px));border:1px solid var(--line);border-radius:10px;box-shadow:0 8px 28px rgba(27,32,20,.14);padding:8px}
   .wrap{padding-bottom:calc(120px + env(safe-area-inset-bottom,0px))}
   .toast{bottom:108px}
 }
+/* estilo Extrato (dez/2026): o painel como um extrato/recibo */
+.label{font-family:var(--f-mono);font-weight:500;letter-spacing:.04em;font-size:11.5px}
+.env{border-radius:6px 6px 0 0;padding-bottom:30px;margin-bottom:4px;
+  -webkit-mask:linear-gradient(#000 0 0) top/100% calc(100% - 10px) no-repeat,conic-gradient(from -45deg at bottom,#0000,#000 1deg 89deg,#0000 90deg) bottom/20px 10px repeat-x;
+  mask:linear-gradient(#000 0 0) top/100% calc(100% - 10px) no-repeat,conic-gradient(from -45deg at bottom,#0000,#000 1deg 89deg,#0000 90deg) bottom/20px 10px repeat-x}
+.env .conta{border-bottom:1px dashed rgba(255,255,255,.35)!important}
+.porq-big{font-family:var(--f-display);font-weight:700}
+.env .big,.env .mid,.fat-big,.pote-big,.preview .big,.money input{font-family:var(--f-mono);font-weight:600;letter-spacing:-.04em}
+.env .big{font-size:46px}
+.num b,.val,.guide b,.fixo b,.item .val,.split b,.cal-l2 b,.tp-row b{font-family:var(--f-mono);font-weight:600;letter-spacing:-.02em}
+.money span{font-family:var(--f-mono)}
+.guide span,.btn,.chips button,.tabs button,.seg,.seg button,.fat-list,.sug,.pf-box,.pote-calc,.panel,.priv,.imp,.wk,.how li,.preview,.nav-c button,.banner,.fat-card,.porq-card,.pote-card,details,details.mais>summary,.card,.item,.split div,input[type=text],input[type=date],input[type=number],textarea,select{border-radius:6px}
+.chips button{border-style:dashed}
+.btn{font-weight:600}
+.how li::before{border-radius:4px;font-family:var(--f-mono)}
+[data-tab="semana"] .card,[data-tab="semana"] details.mais>summary,[data-tab="semana"] > .section > .split div{border:0;border-top:1px dashed var(--line);border-radius:0;background:transparent;padding-left:0;padding-right:0}
+[data-tab="semana"] > .section > .split div{padding-block:10px}
+[data-tab="semana"] .fixlist.card{padding:6px 0}
+.item{border:0;border-bottom:1px dashed var(--line);border-radius:0;background:transparent;padding:12px 2px}
+.day{gap:0}
 @media (prefers-reduced-motion: reduce){*{transition:none!important;animation:none!important}}
 @media (max-width:380px){.env .big{font-size:38px}}
 </style>
@@ -1689,7 +1710,7 @@ function render(){
   const cur=cycleOf(today(),state.config.diaInicio).start;
   Object.keys(state.casal.descontos).forEach(x=>{ if(x<cur) delete state.casal.descontos[x]; });
   const map = {importar:renderImportar, inicio:renderInicio, semana:renderSemana, registrar:renderRegistrar, historico:renderHistorico, ajustes:renderAjustes};
-  app.innerHTML = map[tab]();
+  app.dataset.tab = tab; app.innerHTML = map[tab]();
   if(tab==="inicio") updatePreview();
   if(tab==="ajustes"){ sanfonaAjustes(); updatePotAjustes(); }
   if(tab==="registrar"){ updateFtStatus(); updParcPrev(); updSomaPrev(); }
