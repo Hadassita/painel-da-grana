@@ -5,7 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Painel da Grana</title>
 <meta name="description" content="Organize o dinheiro do mês por semana: quanto ainda dá pra gastar até domingo.">
-<meta name="theme-color" content="#56653A">
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#EDF0E4">
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#10140B">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/png" href="icons/favicon.png">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
@@ -72,7 +73,7 @@ button{cursor:pointer}
 .env > *{position:relative}
 .env .label{color:var(--on-mil-muted)}
 .env .big{font-family:var(--f-display);font-weight:800;font-size:44px;line-height:1;letter-spacing:-.02em;color:var(--accent)}
-.env .big.over{color:#FFB3A8}
+.env .big.over{color:#FFD0C8}
 .env .sub{color:var(--on-mil-muted);font-size:14px}
 .env .sub b{color:var(--on-mil);font-weight:600}
 .bar{height:10px;border-radius:99px;background:rgba(255,255,255,.14);overflow:hidden}
@@ -97,7 +98,7 @@ button{cursor:pointer}
 .guide span.today b{color:var(--accent-ink)}
 
 .section{display:flex;flex-direction:column;gap:10px}
-.sec-head{display:flex;align-items:baseline;justify-content:space-between;gap:10px}
+.sec-head{display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;column-gap:10px;row-gap:2px}
 
 .card{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:14px 16px}
 
@@ -153,7 +154,8 @@ textarea{min-height:120px;font-size:13px;font-family:ui-monospace,Menlo,monospac
 .quick > .btn{flex:1 1 150px}
 .fixlist{display:flex;flex-direction:column;gap:2px;padding:6px}
 .fixo{display:flex;align-items:center;gap:12px;width:100%;border:0;background:transparent;padding:10px;border-radius:10px;text-align:left}
-.fixo:hover{background:var(--chip)}
+@media (hover:hover) and (pointer:fine){.fixo:hover{background:var(--chip)}}
+.fixo:active{background:var(--chip)}
 .fixo .n{flex:1;min-width:0}
 .fixo .ck{width:22px;height:22px;border-radius:7px;border:2px solid var(--line);display:grid;place-items:center;font-size:13px;font-weight:800;flex:0 0 22px}
 .fixo.ok .ck{background:var(--mil);border-color:var(--mil);color:var(--on-mil)}
@@ -183,10 +185,10 @@ textarea{min-height:120px;font-size:13px;font-family:ui-monospace,Menlo,monospac
 .fixo .n small.st-open{color:var(--ink);font-weight:600}
 .sep{border:0;border-top:1px solid var(--line);margin:4px 0;width:100%}
 .env .perdia{font-size:15px;font-weight:600;color:var(--on-mil);margin-top:6px}
-.env .perdia.neg{color:#FFB3A8}
+.env .perdia.neg{color:#FFD0C8}
 .env .conta{display:flex;flex-direction:column;gap:2px;padding-bottom:14px;border-bottom:1px solid rgba(255,255,255,.18)}
 .env .mid{font-family:var(--f-display);font-weight:800;font-size:32px;line-height:1.05;letter-spacing:-.02em;color:var(--on-mil)}
-.env .mid.over{color:#FFB3A8}
+.env .mid.over{color:#FFD0C8}
 .env .aviso{background:rgba(244,197,66,.18);border:1px solid rgba(244,197,66,.45);border-radius:12px;padding:10px 12px;font-size:14px;color:var(--on-mil)}
 .env .aviso b{color:var(--accent)}
 .neg{color:var(--bad)}
@@ -333,6 +335,20 @@ details.mais>.mais-body{display:flex;flex-direction:column;gap:12px}
 .passo .n{flex:1}
 details[open] summary{margin-bottom:10px}
 .priv{font-size:13px;color:var(--muted);background:var(--chip);border-radius:12px;padding:12px 14px}
+/* jeito de app no celular (skills do Emil Kowalski: mobile-native) */
+html{-webkit-tap-highlight-color:transparent;-webkit-text-size-adjust:100%}
+button,a,summary,label,[role=button]{touch-action:manipulation}
+button,summary,.chips,.tabs,.guide{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.btn,.chips button,.tabs button,.nav-c button,.item .del,.seg button{transition:transform 120ms cubic-bezier(.23,1,.32,1),background-color 120ms}
+.btn:active,.chips button:active,.nav-c button:active,.item .del:active,.seg button:active{transform:scale(.97)}
+.tabs button:active{transform:scale(.94)}
+.lnk:active,details.info>summary:active{opacity:.6}
+@media (pointer:coarse){textarea{font-size:16px}}
+.guide{overscroll-behavior-x:contain}
+@media (display-mode:standalone){html,body{overscroll-behavior-y:none}}
+@keyframes toast-in{from{opacity:0;transform:translate(-50%,8px)}to{opacity:1;transform:translate(-50%,0)}}
+.toast:not([hidden]){animation:toast-in 180ms cubic-bezier(.23,1,.32,1)}
+.toast.out{opacity:0;transform:translate(-50%,4px);transition:opacity 120ms ease-in,transform 120ms ease-in}
 /* revisão de design (dez/2026) */
 .env .conta{flex-direction:row!important;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap;padding-bottom:12px!important}
 .env .conta .mid{font-size:24px}
@@ -559,7 +575,7 @@ function porqSugHTML(k){
     <div class="porq-big">Sugestão: ${k.sugTipo} ${brl(k.sugValor)}</div>
     <p class="small" style="margin:0">Deixar na mão <b>${brl(k.maoSug)}</b> pra gastar até domingo e no porquinho <b>${brl(k.alvo)}</b>, o dinheiro das próximas semanas. Hoje o porquinho tem ${brl(k.porq)}.</p>
     <form id="porq-sug" data-tipo="${k.sugTipo}" class="section" novalidate>
-      <div class="money"><span>R$</span><input id="ps-valor" type="text" inputmode="decimal" value="${v}" aria-label="Valor"></div>
+      <div class="money"><span>R$</span><input id="ps-valor" type="text" inputmode="decimal" enterkeyhint="done" value="${v}" aria-label="Valor"></div>
       <div id="ps-err" class="err" hidden></div>
       <div class="row"><button class="btn" type="submit">Fiz isso</button><button class="btn ghost" type="button" data-act="porq-nao">Agora não</button></div>
     </form>
@@ -575,13 +591,13 @@ function porqHTML(k){
     ${k.sugMostrar ? `<div class="sug section"><div class="porq-big">Sugestão agora: ${k.sugTipo} ${brl(k.sugValor)}</div>
       <p class="small" style="margin:0">Assim ficam ${brl(k.maoSug)} na mão pra gastar até domingo e ${brl(k.alvo)} no porquinho pras próximas semanas.</p>
       <form id="porq-sug" data-tipo="${k.sugTipo}" class="section" novalidate>
-        <div class="money"><span>R$</span><input id="ps-valor" type="text" inputmode="decimal" value="${k.sugValor.toFixed(2).replace(".",",")}" aria-label="Valor"></div>
+        <div class="money"><span>R$</span><input id="ps-valor" type="text" inputmode="decimal" enterkeyhint="done" value="${k.sugValor.toFixed(2).replace(".",",")}" aria-label="Valor"></div>
         <div id="ps-err" class="err" hidden></div>
         <div class="row"><button class="btn" type="submit">Fiz isso</button><button class="btn ghost" type="button" data-act="porq-nao">Agora não</button></div>
       </form>${infoHTML("porq","É só uma sugestão. Ela muda sozinha quando entra dinheiro ou quando você gasta.","Por que esse valor")}</div>`
     : k.total>0 ? `<p class="small" style="margin:0"><b>Tudo certo:</b> o que está no porquinho bate com a sugestão do app.</p>` : ""}
     ${porqForm ? `<form id="porq-mov" data-tipo="${porqForm}" class="section" novalidate><label for="pm-valor"><b>${porqForm==="guardar"?"Quanto você guardou no porquinho?":"Quanto você resgatou do porquinho?"}</b></label>
-      <div class="money"><span>R$</span><input id="pm-valor" type="text" inputmode="decimal" placeholder="0,00" autocomplete="off"></div><div id="pm-err" class="err" hidden></div>
+      <div class="money"><span>R$</span><input id="pm-valor" type="text" inputmode="decimal" enterkeyhint="done" placeholder="0,00" autocomplete="off"></div><div id="pm-err" class="err" hidden></div>
       <div class="row"><button class="btn" type="submit">Salvar</button><button class="btn ghost" type="button" data-act="porq-cancel">Cancelar</button></div></form>`
     : `<div class="row"><button type="button" class="btn ghost sm" data-act="porq-g">Guardei no porquinho</button><button type="button" class="btn ghost sm" data-act="porq-r">Resgatei do porquinho</button></div>`}
   </section>`;
@@ -595,7 +611,7 @@ function porqHistHTML(c){
 }
 function porqAjustesHTML(){
   return `<form class="card section" id="porq-aj" novalidate><h2>Porquinho</h2>
-    <div class="field"><label for="pa-valor">Quanto tenho no porquinho agora</label><div class="money"><span>R$</span><input id="pa-valor" type="text" inputmode="decimal" value="${saldoPorquinho().toFixed(2).replace(".",",")}"></div>
+    <div class="field"><label for="pa-valor">Quanto tenho no porquinho agora</label><div class="money"><span>R$</span><input id="pa-valor" type="text" inputmode="decimal" enterkeyhint="done" value="${saldoPorquinho().toFixed(2).replace(".",",")}"></div>
     <span class="hint">Use pra corrigir quando o valor do app estiver diferente do banco. Não conta como gasto nem entrada.</span></div>
     <div><button class="btn ghost" type="submit">Salvar saldo</button></div></form>`;
 }
@@ -725,7 +741,7 @@ function poteFatHTML(){
   const P=k.prev;
   if(P && P.fats>0.005){
     h += P.total>=0.01 ? `<div><div class="label">Pode guardar já</div><div class="porq-big num">${brl(P.total)}</div></div>
-      <form id="pf-sug" class="section" novalidate><div class="money"><span>R$</span><input id="pfs-valor" type="text" inputmode="decimal" value="${P.total.toFixed(2).replace(".",",")}" aria-label="Valor"></div><div id="pfs-err" class="err" hidden></div>
+      <form id="pf-sug" class="section" novalidate><div class="money"><span>R$</span><input id="pfs-valor" type="text" inputmode="decimal" enterkeyhint="done" value="${P.total.toFixed(2).replace(".",",")}" aria-label="Valor"></div><div id="pfs-err" class="err" hidden></div>
       <div class="row"><button class="btn" type="submit">Guardei</button></div></form>`
       : P.meta-P.noPote>0.005 ? `<p class="small" style="margin:0"><b>Agora não dá sem te apertar;</b> a bolsa de ${ddmm(P.data)} cobre.</p>`
       : `<p class="small" style="margin:0"><b>Meta do pote batida.</b></p>`;
@@ -737,7 +753,7 @@ function poteFatHTML(){
   }
   if(k.metaFat>0.5 && !k.pulada && k.separarAgora>=1) h+=`<div class="porq-big">Separar ${brl(k.separarAgora)} esta semana</div>
     ${P?"":`<p class="small" style="margin:0">Pra ${nomes}. Separar tira da mão e põe no pote.</p>`}
-    <form id="pf-sug" class="section" novalidate><div class="money"><span>R$</span><input id="pfs-valor" type="text" inputmode="decimal" value="${k.separarAgora.toFixed(2).replace(".",",")}" aria-label="Valor"></div><div id="pfs-err" class="err" hidden></div>
+    <form id="pf-sug" class="section" novalidate><div class="money"><span>R$</span><input id="pfs-valor" type="text" inputmode="decimal" enterkeyhint="done" value="${k.separarAgora.toFixed(2).replace(".",",")}" aria-label="Valor"></div><div id="pfs-err" class="err" hidden></div>
     <div class="row"><button class="btn" type="submit">Separei</button><button class="btn ghost" type="button" data-act="pf-nao">Agora não</button></div></form>`;
   else if(k.metaFat>0.5 && k.pulada) h+=`<p class="small" style="margin:0">Você pulou esta semana. Na próxima, a conta é refeita do zero.</p>`;
   else if(k.metaFat>0.5) h+=`<p class="small" style="margin:0"><b>Separado desta semana.</b> Volta na próxima.</p>`;
@@ -747,7 +763,7 @@ function poteFatHTML(){
       <span class="hint">O valor sai do pote direto pra fatura. O que está na conta não muda.</span>
       <div class="row"><button class="btn" type="submit">Paguei</button><button class="btn ghost" type="button" data-act="pf-cancel">Cancelar</button></div></form>`;
   else h+= pfForm ? `<form id="pf-mov" data-tipo="${pfForm}" class="section" novalidate><label for="pfm-valor"><b>${pfForm==="separar"?"Quanto você separou no pote das faturas?":"Quanto você tirou do pote pra usar na conta?"}</b></label>
-      <div class="money"><span>R$</span><input id="pfm-valor" type="text" inputmode="decimal" placeholder="0,00" autocomplete="off"></div><div id="pfm-err" class="err" hidden></div>
+      <div class="money"><span>R$</span><input id="pfm-valor" type="text" inputmode="decimal" enterkeyhint="done" placeholder="0,00" autocomplete="off"></div><div id="pfm-err" class="err" hidden></div>
       <div class="row"><button class="btn" type="submit">Salvar</button><button class="btn ghost" type="button" data-act="pf-cancel">Cancelar</button></div></form>`
     : `<div class="row" style="flex-wrap:wrap">${abertas.length && saldo>0.005?`<button type="button" class="btn sm" data-act="pf-p">Paguei fatura com o pote</button>`:""}<button type="button" class="btn ghost sm" data-act="pf-s">Separei no pote</button><button type="button" class="btn ghost sm" data-act="pf-t">Tirei pra gastar</button></div>`;
   return h+infoHTML("pf","Guarde aqui o dinheiro das faturas. Não é gasto: só muda de lugar.","Pra que serve")+`</div>`;
@@ -1085,7 +1101,7 @@ function sobraLinhaHTML(k){
   const s=k.sob, v=s.valor; if(!s.manual && Math.abs(v)<0.005 && !sobraEdit) return "";
   const txt=`Veio do ciclo passado: <b class="${v<0?"neg":""}">${v<0?"−":""}${brl(Math.abs(v))}</b>`;
   if(sobraEdit) return `<form id="sobra-aj" data-id="${s.manual?s.manual.id:""}" data-ini="${k.c.start}" class="card section" novalidate><b>Quanto você tinha na mão quando o ciclo virou?</b>
-    <div class="money"><span>R$</span><input id="sb-valor" type="text" inputmode="decimal" value="${v.toFixed(2).replace(".",",")}" aria-label="Valor"></div>
+    <div class="money"><span>R$</span><input id="sb-valor" type="text" inputmode="decimal" enterkeyhint="done" value="${v.toFixed(2).replace(".",",")}" aria-label="Valor"></div>
     <span class="hint">Conta e dinheiro vivo no dia ${ddmm(addDays(k.c.start,-1))}, sem o porquinho e sem o pote das faturas. Se faltou, use o sinal de menos, por exemplo −20,00.</span>
     <div class="row"><button class="btn" type="submit">Salvar</button><button class="btn ghost" type="button" data-act="sobra-cancel">Cancelar</button></div></form>`;
   return `<div class="card row" style="justify-content:space-between"><span>${txt}${s.manual?' <span class="muted small">(lançada por você)</span>':' <span class="muted small">(automática)</span>'}</span><button class="btn ghost sm" type="button" data-act="sobra-aj">ajustar</button></div>`;
@@ -1111,7 +1127,7 @@ function recAjustesHTML(){
     ${l.map(x=> ajEdit==="rec:"+x.id ? ajEditor("rec",x) : `<div class="row" style="justify-content:space-between"><span>${esc(x.desc)}: <b class="num">${brl(x.valor)}</b> <span class="muted small">todo dia ${x.dia}${x.iniciaCiclo?" · começa o ciclo":""}</span></span><span class="row" style="gap:6px"><button type="button" class="btn ghost sm" data-aj-edit="rec:${x.id}">Editar</button><button type="button" class="btn ghost sm" data-rec-del="${x.id}">Remover</button></span></div>`).join("")}
     <form id="recf" class="row" novalidate style="gap:8px;flex-direction:row;align-items:flex-end">
       <div class="field" style="flex:1 1 120px"><label for="rc-nome">Entrada</label><input id="rc-nome" type="text" placeholder="Ex.: bolsa"></div>
-      <div class="field" style="flex:1 1 100px"><label for="rc-valor">Valor</label><input id="rc-valor" type="text" inputmode="decimal" placeholder="1.080,00"></div>
+      <div class="field" style="flex:1 1 100px"><label for="rc-valor">Valor</label><input id="rc-valor" type="text" inputmode="decimal" enterkeyhint="done" placeholder="1.080,00"></div>
       <div class="field" style="flex:0 1 92px"><label for="rc-dia">Dia</label><select id="rc-dia">${Array.from({length:28},(_,i)=>i+1).map(n=>`<option value="${n}" ${n===state.config.diaInicio?"selected":""}>${n}</option>`).join("")}</select></div>
       <button class="btn ghost" type="submit">Adicionar</button>
     </form></div>`;
@@ -1294,7 +1310,7 @@ function editorHTML(x){
   const rc = tp==="entrada" && x.rec ? (state.recorrentes||[]).find(z=>z.id===x.rec) : null;
   return `<form class="card section" id="ed" data-edit-id="${tp}:${x.id}" novalidate>
     <b>Editar ${tp==="entrada"?"entrada":tp==="fatura"?"fatura":"gasto"}</b>
-    <div class="field"><label for="ed-valor">Valor</label><div class="money"><span>R$</span><input id="ed-valor" type="text" inputmode="decimal" value="${valCampo(x.valor)}" autocomplete="off"></div></div>
+    <div class="field"><label for="ed-valor">Valor</label><div class="money"><span>R$</span><input id="ed-valor" type="text" inputmode="decimal" enterkeyhint="done" value="${valCampo(x.valor)}" autocomplete="off"></div></div>
     ${tp==="fatura" && (state.cartoes||[]).length ? `<div class="field"><label for="ed-cartao">Cartão</label><select id="ed-cartao"><option value="">Outra conta ou boleto</option>${state.cartoes.map(c=>`<option value="${c.id}" ${x.cartao===c.id?"selected":""}>${esc(c.nome)}</option>`).join("")}</select></div>
       <div class="field" id="ed-mes-wrap" ${x.cartao?"":"hidden"}><label for="ed-mes">Fatura de</label><select id="ed-mes">${Array.from({length:19},(_,i)=>ymSoma(ymDe(today()),i-12)).map(ym=>`<option value="${ym}" ${ym===ymDe(x.venc)?"selected":""}>${mesNome(ym,true)}</option>`).join("")}</select></div>` : ""}
     <div class="field" id="ed-desc-wrap" ${tp==="fatura"&&x.cartao&&(state.cartoes||[]).length?"hidden":""}><label for="ed-desc">${tp==="entrada"?"De onde veio":tp==="fatura"?"Qual fatura ou conta":"Com o quê"}</label><input id="ed-desc" type="text" value="${esc(x.desc||"")}" autocomplete="off"></div>
@@ -1313,7 +1329,7 @@ function ajEditor(kind, x){
   const temAtual = kind==="rec" && state.entradas.some(e=>e.rec===x.id && e.data>=c.start && e.data<=c.end);
   return `<form class="panel" id="aj-ed" data-kind="${kind}" data-key="${esc(kind==="teto"?x.nome:x.id)}" novalidate>
     <div class="field"><label for="aj-nome">${kind==="teto"?"Quem paga":kind==="rec"?"Entrada":"Conta"}</label><input id="aj-nome" type="text" value="${esc(kind==="rec"?x.desc:x.nome)}" autocomplete="off"></div>
-    <div class="field"><label for="aj-valor">${kind==="teto"?"Limite por ciclo":kind==="rec"?"Valor":"Valor por ciclo"}</label><div class="money"><span>R$</span><input id="aj-valor" type="text" inputmode="decimal" value="${valCampo(x.valor)}" autocomplete="off"></div>${kind==="teto"?`<span class="hint">Deixe vazio para ficar sem limite.</span>`:""}</div>
+    <div class="field"><label for="aj-valor">${kind==="teto"?"Limite por ciclo":kind==="rec"?"Valor":"Valor por ciclo"}</label><div class="money"><span>R$</span><input id="aj-valor" type="text" inputmode="decimal" enterkeyhint="done" value="${valCampo(x.valor)}" autocomplete="off"></div>${kind==="teto"?`<span class="hint">Deixe vazio para ficar sem limite.</span>`:""}</div>
     ${kind==="rec"?`<label class="ck-row"><input type="checkbox" id="aj-inicia" ${x.iniciaCiclo?"checked":""}><span>Começa o ciclo: quando essa entrada cair, o ciclo novo começa nesse dia</span></label><div class="field"><label for="aj-dia">Dia</label><select id="aj-dia">${Array.from({length:28},(_,i)=>i+1).map(n=>`<option value="${n}" ${n===x.dia?"selected":""}>${n}</option>`).join("")}</select></div>
       ${temAtual?`<label class="ck-row"><input type="checkbox" id="aj-atual" checked><span>Atualizar também a entrada deste ciclo</span></label>`:""}`:""}
     <div id="aj-err" class="err" hidden></div>
@@ -1394,7 +1410,7 @@ function renderRegistrar(){
       else h+=`<div class="field"><label for="ft-desc">Qual conta?</label><input id="ft-desc" type="text" placeholder="Ex.: boleto da faculdade" autocomplete="off"></div>
         <div class="field"><label for="ft-venc">Vence em</label><input id="ft-venc" type="date"></div>`;
       return h; })()}
-    <div class="field"><label for="ft-valor">Valor</label><div class="money"><span>R$</span><input id="ft-valor" type="text" inputmode="decimal" placeholder="0,00" autocomplete="off"></div></div>
+    <div class="field"><label for="ft-valor">Valor</label><div class="money"><span>R$</span><input id="ft-valor" type="text" inputmode="decimal" enterkeyhint="done" placeholder="0,00" autocomplete="off"></div></div>
     ${fatModo==="somar" && (state.cartoes||[]).some(c=>c.id===fatCartao) ? `<p class="hint" style="margin:0">A compra entra na fatura do cartão e aparece no Histórico. Não sai do dinheiro da semana agora: entra quando a fatura vence.</p>` : `<p class="hint" style="margin:0">O valor fica reservado e sai aos poucos das semanas que faltam até o fim do ciclo, em vez de pesar só na semana do vencimento. Se o vencimento cair no próximo ciclo, ele é reservado lá.</p>
     <p class="hint" style="margin:0">Compras registradas como "Meu cartão" com o cartão escolhido já entram nessa fatura. Se você registrar o valor total da fatura, ele substitui o que estava somado.</p>`}
     <div id="ft-err" class="err" hidden></div>
@@ -1404,7 +1420,7 @@ function renderRegistrar(){
   return header("Novo registro") + `
   <form id="f" novalidate>
     ${seg}
-    <div class="field"><label for="f-valor">Valor</label><div class="money"><span>R$</span><input id="f-valor" type="text" inputmode="decimal" placeholder="0,00" autocomplete="off"></div></div>
+    <div class="field"><label for="f-valor">Valor</label><div class="money"><span>R$</span><input id="f-valor" type="text" inputmode="decimal" enterkeyhint="done" placeholder="0,00" autocomplete="off"></div></div>
     <div class="field"><label for="f-desc">${g?"Com o quê?":"De onde veio?"}</label><input id="f-desc" type="text" list="dl-desc" placeholder="${g?(formModo==="total"?"Ex.: gastos da semana, lanches":"Ex.: lanche, Uber, mercado"):"Ex.: bolsa, mesada, freela"}" autocomplete="off">
       <datalist id="dl-desc">${(g?descs:["Bolsa","Mesada","Pix da família","Salário","Freela"]).map(d=>`<option value="${esc(d)}">`).join("")}</datalist>${nomesChips(g?"gasto":"entrada")}</div>
     ${g?`<div class="field"><label id="lb-origem">Pago com</label><div class="chips" role="group" aria-labelledby="lb-origem">${Object.entries(ORIGENS).filter(([k])=>k!=="pote"||casalAtivo()).map(([k,v])=>`<button type="button" data-origem="${k}" aria-pressed="${formOrigem===k}">${v}</button>`).join("")}</div>
@@ -1429,7 +1445,7 @@ function diaSemanaHTML(){
   if(!pat.empty){
     const max = Math.max(...pat.avg, 0.01), td=dow(t);
     html += `<section class="section"><div class="sec-head"><h2>Seu gasto por dia da semana</h2><span class="small muted">média por dia</span></div>
-      <div class="card"><div class="dow num" role="img" aria-label="Média de gasto por dia da semana">${pat.avg.map((v,i)=>`<div class="col ${i===td?"hl":""}"><span>${v>=0.5?Math.round(v):"0"}</span><i style="height:${(v/max*100*0.78).toFixed(1)}%"></i><small>${DIAS[i]}</small></div>`).join("")}</div>
+      <div class="card"><div class="dow num" role="img" aria-label="Média de gasto por dia da semana">${pat.avg.map((v,i)=>`<div class="col ${i===td?"hl":""}"><span>${v>=9999.5?Math.round(v/1000)+" mil":v>=0.5?Math.round(v).toLocaleString("pt-BR"):"0"}</span><i style="height:${(v/max*100*0.78).toFixed(1)}%"></i><small>${DIAS[i]}</small></div>`).join("")}</div>
       <p class="hint" style="margin:10px 0 0">${pat.enough ? `Baseado em ${pat.span} dias de registros, contando só seu dinheiro e seu cartão. A sugestão por dia segue esse padrão e se ajusta sozinha.` : `Com ${pat.span} ${pat.span===1?"dia":"dias"} de registros ainda é cedo. A partir de 14 dias, a sugestão por dia passa a seguir esse padrão.`}</p></div></section>`;
   }
   return html;
@@ -1497,11 +1513,11 @@ function renderAjustes(){
     <div class="card section">
       <h2>Seu ciclo</h2>
       <div class="field"><label for="c-dia">Dia em que o dinheiro entra</label><select id="c-dia">${Array.from({length:28},(_,i)=>i+1).map(n=>`<option value="${n}" ${n===cfg.diaInicio?"selected":""}>Dia ${n}</option>`).join("")}</select><span class="hint">O ciclo é o seu mês do dinheiro: começa no dia em que o dinheiro cai e vai até a véspera desse dia no mês seguinte. Exemplo: se cai no dia 5, o ciclo vai de 5/11 a 4/12.</span></div>
-      <div class="field"><label for="c-guardar">Quanto guardar por ciclo</label><div class="money"><span>R$</span><input id="c-guardar" type="text" inputmode="decimal" value="${(cfg.guardar||0).toFixed(2).replace(".",",")}"></div><span class="hint">É o que você separa para juntar, como uma poupança ou um porquinho. Esse valor não entra nas semanas. Pode ser zero.</span></div>
+      <div class="field"><label for="c-guardar">Quanto guardar por ciclo</label><div class="money"><span>R$</span><input id="c-guardar" type="text" inputmode="decimal" enterkeyhint="done" value="${(cfg.guardar||0).toFixed(2).replace(".",",")}"></div><span class="hint">É o que você separa para juntar, como uma poupança ou um porquinho. Esse valor não entra nas semanas. Pode ser zero.</span></div>
       <div class="field"><label for="c-limpct">Limite seguro no crédito, em %</label><input id="c-limpct" type="number" min="1" max="100" step="1" value="${state.config.limitePct>0?state.config.limitePct:40}"><span class="hint">Quanto do que entra todo ciclo pode ir pro crédito. Começa em 40%. Hoje dá ${brl(limiteMes().lim)} por mês.</span></div>
       <div class="field"><label for="c-potepct">Meta do pote das faturas, em %</label><input id="c-potepct" type="number" min="1" max="100" step="1" value="${state.config.potePct>0?state.config.potePct:45}"><span class="hint">Quanto das faturas do próximo ciclo o app tenta juntar antes da bolsa. Começa em 45%.</span></div>
-      <div class="field"><label for="c-mindia">Mínimo pra viver por dia</label><div class="money"><span>R$</span><input id="c-mindia" type="text" inputmode="decimal" value="${(state.config.minDia!=null?state.config.minDia:10).toFixed(2).replace(".",",")}"></div><span class="hint">O pote nunca pede pra separar se isso deixar menos que esse valor por dia até a próxima entrada.</span></div>
-      <div class="field"><label for="c-margem">Reserva para imprevistos</label><div class="money"><span>R$</span><input id="c-margem" type="text" inputmode="decimal" value="${(cfg.margem||0).toFixed(2).replace(".",",")}"></div><span class="hint">Reserva é um dinheiro separado que você só usa se acontecer algo fora do plano, como remédio, conserto ou uma passagem de última hora. Também não entra nas semanas. Pode ser zero.</span></div>
+      <div class="field"><label for="c-mindia">Mínimo pra viver por dia</label><div class="money"><span>R$</span><input id="c-mindia" type="text" inputmode="decimal" enterkeyhint="done" value="${(state.config.minDia!=null?state.config.minDia:10).toFixed(2).replace(".",",")}"></div><span class="hint">O pote nunca pede pra separar se isso deixar menos que esse valor por dia até a próxima entrada.</span></div>
+      <div class="field"><label for="c-margem">Reserva para imprevistos</label><div class="money"><span>R$</span><input id="c-margem" type="text" inputmode="decimal" enterkeyhint="done" value="${(cfg.margem||0).toFixed(2).replace(".",",")}"></div><span class="hint">Reserva é um dinheiro separado que você só usa se acontecer algo fora do plano, como remédio, conserto ou uma passagem de última hora. Também não entra nas semanas. Pode ser zero.</span></div>
       <button class="btn" type="submit">Salvar ajustes</button>
     </div>
   </form>
@@ -1512,7 +1528,7 @@ function renderAjustes(){
     ${(state.fixos||[]).map(f=> ajEdit==="fixo:"+f.id ? ajEditor("fixo",f) : `<div class="row" style="justify-content:space-between"><span>${esc(f.nome)}: <b class="num">${brl(f.valor)}</b></span><span class="row" style="gap:6px"><button type="button" class="btn ghost sm" data-aj-edit="fixo:${f.id}">Editar</button><button type="button" class="btn ghost sm" data-fixo-del="${f.id}">Remover</button></span></div>`).join("")}
     <form id="fixo" class="row" novalidate style="gap:8px;flex-direction:row;align-items:flex-end">
       <div class="field" style="flex:1 1 120px"><label for="fx-nome">Conta</label><input id="fx-nome" type="text" placeholder="Ex.: aluguel"></div>
-      <div class="field" style="flex:1 1 110px"><label for="fx-valor">Valor por ciclo</label><input id="fx-valor" type="text" inputmode="decimal" placeholder="500,00"></div>
+      <div class="field" style="flex:1 1 110px"><label for="fx-valor">Valor por ciclo</label><input id="fx-valor" type="text" inputmode="decimal" enterkeyhint="done" placeholder="500,00"></div>
       <button class="btn ghost" type="submit">Adicionar</button>
     </form>
   </div>
@@ -1525,7 +1541,7 @@ function renderAjustes(){
     ${tetos.length?tetos.map(([k,v])=> ajEdit==="teto:"+k ? ajEditor("teto",{nome:k, valor:v}) : `<div class="row" style="justify-content:space-between"><span>${esc(k)}: <b class="num">${brl(v)}</b></span><span class="row" style="gap:6px"><button type="button" class="btn ghost sm" data-aj-edit="teto:${esc(k)}">Editar</button><button type="button" class="btn ghost sm" data-teto-del="${esc(k)}">Remover</button></span></div>`).join(""):""}
     <form id="teto" class="row" novalidate style="gap:8px;flex-direction:row;align-items:flex-end">
       <div class="field" style="flex:1 1 120px"><label for="t-nome">Quem paga</label><input id="t-nome" type="text" placeholder="Ex.: Pai"></div>
-      <div class="field" style="flex:1 1 110px"><label for="t-valor">Limite</label><input id="t-valor" type="text" inputmode="decimal" placeholder="300,00"></div>
+      <div class="field" style="flex:1 1 110px"><label for="t-valor">Limite</label><input id="t-valor" type="text" inputmode="decimal" enterkeyhint="done" placeholder="300,00"></div>
       <button class="btn ghost" type="submit">Adicionar</button>
     </form>
   </div>
@@ -1571,11 +1587,11 @@ function renderInicio(){
   <form id="ob" class="card" novalidate>
     <h2>Monte o seu ciclo</h2>
     <div class="field"><label for="o-dia">Em que dia o dinheiro costuma entrar?</label><select id="o-dia">${Array.from({length:28},(_,i)=>i+1).map(n=>`<option value="${n}" ${n===cfg.diaInicio?"selected":""}>Dia ${n}</option>`).join("")}</select><span class="hint">O ciclo é o seu mês do dinheiro: começa no dia em que o dinheiro cai e vai até a véspera desse dia no mês seguinte. Exemplo: se cai no dia 5, o ciclo vai de 5/11 a 4/12. Se o dinheiro vem de mais de um lugar, escolha o dia do valor principal.</span></div>
-    <div class="field"><label for="o-valor">Quanto entra neste ciclo, somando tudo?</label><div class="money"><span>R$</span><input id="o-valor" type="text" inputmode="decimal" placeholder="0,00" autocomplete="off"></div></div>
+    <div class="field"><label for="o-valor">Quanto entra neste ciclo, somando tudo?</label><div class="money"><span>R$</span><input id="o-valor" type="text" inputmode="decimal" enterkeyhint="done" placeholder="0,00" autocomplete="off"></div></div>
     <div class="field"><label for="o-desc">De onde vem?</label><input id="o-desc" type="text" placeholder="Ex.: bolsa e mesada" autocomplete="off"></div>
     <div class="field"><label id="lb-orep">Esse valor entra todo ciclo?</label><div class="chips" role="group" aria-labelledby="lb-orep" data-grupo="o-rep"><button type="button" data-val="ciclo" aria-pressed="true">Sim, todo ciclo</button><button type="button" data-val="uma" aria-pressed="false">Só desta vez</button></div><span class="hint">Se sim, o app lança sozinho nos próximos ciclos. Dá pra mudar em Ajustes.</span></div>
-    <div class="field"><label for="o-guardar">Quanto você quer guardar por ciclo?</label><div class="money"><span>R$</span><input id="o-guardar" type="text" inputmode="decimal" placeholder="0,00" autocomplete="off"></div><span class="hint">É o que você separa para juntar, como uma poupança ou um porquinho. Esse valor não entra nas semanas. Pode ser zero.</span></div>
-    <div class="field"><label for="o-margem">Quanto deixar de reserva para imprevistos?</label><div class="money"><span>R$</span><input id="o-margem" type="text" inputmode="decimal" placeholder="0,00" autocomplete="off"></div><span class="hint">Reserva é um dinheiro separado que você só usa se acontecer algo fora do plano, como remédio, conserto ou uma passagem de última hora. Também não entra nas semanas. Pode ser zero.</span></div>
+    <div class="field"><label for="o-guardar">Quanto você quer guardar por ciclo?</label><div class="money"><span>R$</span><input id="o-guardar" type="text" inputmode="decimal" enterkeyhint="done" placeholder="0,00" autocomplete="off"></div><span class="hint">É o que você separa para juntar, como uma poupança ou um porquinho. Esse valor não entra nas semanas. Pode ser zero.</span></div>
+    <div class="field"><label for="o-margem">Quanto deixar de reserva para imprevistos?</label><div class="money"><span>R$</span><input id="o-margem" type="text" inputmode="decimal" enterkeyhint="done" placeholder="0,00" autocomplete="off"></div><span class="hint">Reserva é um dinheiro separado que você só usa se acontecer algo fora do plano, como remédio, conserto ou uma passagem de última hora. Também não entra nas semanas. Pode ser zero.</span></div>
     <div class="field"><label>Você tem gastos fixos?</label><span class="hint">Contas que se repetem todo ciclo com valor parecido e saem do seu dinheiro: aluguel, internet, academia, assinaturas. Elas são descontadas antes de dividir pelas semanas, então pagar o aluguel não estoura a semana. Se outra pessoa paga a conta, não coloque aqui.</span><div id="o-fixos" class="fx-list"></div><div><button type="button" class="btn ghost sm" data-act="o-add-fixo">+ Adicionar gasto fixo</button></div></div>
     <div class="field"><label id="lb-temcartao">Você tem cartão de crédito?</label>
       <div class="chips" role="group" aria-labelledby="lb-temcartao"><button type="button" data-temcartao="sim" aria-pressed="false">Sim</button><button type="button" data-temcartao="nao" aria-pressed="true">Não</button></div>
@@ -1597,7 +1613,7 @@ function potFieldsHTML(p, v){
   v=Object.assign({semanal:0, modo:"eu", apelido:"", sobra:"guardar"}, v||{});
   const val = v.semanal>0 ? Number(v.semanal).toFixed(2).replace(".",",") : "";
   return `<p class="hint" style="margin:0">${POTE_EXPLICA}</p>
-  <div class="field"><label for="${p}-p-sem">Quanto vocês querem gastar juntos por semana, no total?</label><div class="money"><span>R$</span><input id="${p}-p-sem" type="text" inputmode="decimal" placeholder="60,00" value="${val}" autocomplete="off"></div><span class="hint">É o valor do casal, somando tudo, e não só a sua parte.</span></div>
+  <div class="field"><label for="${p}-p-sem">Quanto vocês querem gastar juntos por semana, no total?</label><div class="money"><span>R$</span><input id="${p}-p-sem" type="text" inputmode="decimal" enterkeyhint="done" placeholder="60,00" value="${val}" autocomplete="off"></div><span class="hint">É o valor do casal, somando tudo, e não só a sua parte.</span></div>
   <div class="field"><label id="${p}-lb-modo">Quem coloca esse dinheiro no pote?</label><div class="chips" role="group" aria-labelledby="${p}-lb-modo" data-grupo="${p}-modo"><button type="button" data-val="eu" aria-pressed="${v.modo!=="dividimos"}">Só eu, o valor todo</button><button type="button" data-val="dividimos" aria-pressed="${v.modo==="dividimos"}">Meio a meio com meu amor</button></div><span class="hint" id="${p}-p-modo-hint"></span></div>
   <div class="field"><label for="${p}-p-apelido">Apelido do seu amor (opcional)</label><input id="${p}-p-apelido" type="text" maxlength="24" value="${esc(v.apelido)}" placeholder="Ex.: Mo" autocomplete="off"><span class="hint">Só aparece no seu app. Nenhum outro dado da outra pessoa é guardado.</span></div>
   <div class="field"><label id="${p}-lb-sobra">No fim do ciclo, o que sobrar no pote:</label><div class="chips" role="group" aria-labelledby="${p}-lb-sobra" data-grupo="${p}-sobra"><button type="button" data-val="guardar" aria-pressed="${v.sobra!=="voltar"}">Fica guardado pra um programa maior</button><button type="button" data-val="voltar" aria-pressed="${v.sobra==="voltar"}">Volta pro meu orçamento</button></div></div>
@@ -1648,7 +1664,7 @@ function poteAjustesHTML(){
     <div class="row"><button class="btn" type="submit">${k.ativo?"Salvar o pote":"Ativar o pote"}</button>${k.ativo?"":`<button type="button" class="btn ghost" data-act="pote-cancelar">Cancelar</button>`}</div></form></div>`;
 }
 let fxSeq=0;
-function linhaFixo(){ fxSeq++; return `<div class="fx"><input type="text" id="o-fx-n${fxSeq}" class="fx-nome" placeholder="Ex.: academia" aria-label="Nome do gasto fixo" autocomplete="off"><div class="money"><span>R$</span><input type="text" id="o-fx-v${fxSeq}" class="fx-valor" inputmode="decimal" placeholder="0,00" aria-label="Valor do gasto fixo" autocomplete="off"></div><button type="button" class="btn ghost sm" data-act="o-del-fixo">Remover</button></div>`; }
+function linhaFixo(){ fxSeq++; return `<div class="fx"><input type="text" id="o-fx-n${fxSeq}" class="fx-nome" placeholder="Ex.: academia" aria-label="Nome do gasto fixo" autocomplete="off"><div class="money"><span>R$</span><input type="text" id="o-fx-v${fxSeq}" class="fx-valor" inputmode="decimal" enterkeyhint="done" placeholder="0,00" aria-label="Valor do gasto fixo" autocomplete="off"></div><button type="button" class="btn ghost sm" data-act="o-del-fixo">Remover</button></div>`; }
 function lerFixosOb(){ return [...document.querySelectorAll("#o-fixos .fx")].map(row=>({nome:row.querySelector(".fx-nome").value.trim(), valor:parseMoney(row.querySelector(".fx-valor").value)||0})).filter(f=>f.valor>0); }
 const namoraOb = () => { const b=document.querySelector('[data-namora="sim"]'); return !!b && b.getAttribute("aria-pressed")==="true"; };
 function updatePreview(){
@@ -1686,7 +1702,7 @@ function toast(msg, acao, fn){
   let el=document.querySelector(".toast"); if(!el){ el=document.createElement("div"); el.className="toast"; el.setAttribute("role","status"); document.body.appendChild(el); }
   el.textContent=msg;
   if(acao){ const bt=document.createElement("button"); bt.type="button"; bt.className="toast-act"; bt.textContent=acao; bt.onclick=()=>{ el.hidden=true; fn(); }; el.appendChild(bt); }
-  el.hidden=false; clearTimeout(toastTimer); toastTimer=setTimeout(()=>{el.hidden=true;}, acao?5000:2200);
+  el.classList.remove("out"); el.hidden=false; clearTimeout(toastTimer); toastTimer=setTimeout(()=>{ el.classList.add("out"); toastTimer=setTimeout(()=>{ el.hidden=true; el.classList.remove("out"); }, 120); }, acao?5000:2200);
 }
 function parseMoney(s){
   s=String(s||"").trim().replace(/\s|R\$/g,"");
